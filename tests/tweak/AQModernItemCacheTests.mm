@@ -1,5 +1,22 @@
+#import <Foundation/Foundation.h>
+
+// Advance only the item deadline explicitly. A busy runner can spend more than
+// the test's 100 ms deadline draining the stale reply before sending the retry.
+static dispatch_block_t itemDeadline;
+static void captureDeadline(dispatch_time_t when, dispatch_queue_t queue, dispatch_block_t block) {
+    NSCAssert(when != DISPATCH_TIME_FOREVER && queue == dispatch_get_main_queue(), @"finite main queue deadline");
+    itemDeadline = [block copy];
+}
+static void expireRequest(void) {
+    dispatch_block_t deadline = itemDeadline;
+    itemDeadline = nil;
+    NSCAssert(deadline != nil, @"request armed its deadline");
+    deadline();
+}
 #define AQ_ITEM_CACHE_TEST 1
+#define dispatch_after captureDeadline
 #import "AQModernSelection.inc"
+#undef dispatch_after
 
 BOOL AQBrowserOwnsUUID(NSUUID *uuid) { (void)uuid; return NO; }
 BOOL AQModernLookupUUID(NSUUID *uuid, NSString **device) { (void)uuid; if (device) *device = nil; return NO; }
@@ -118,6 +135,7 @@ int main() { @autoreleasepool {
     hostCompletion(data); hostCompletion(data); drain();
     NSCAssert(stockFirst == 1 && qsSecond == 1, @"stock and QS each receive the same pending response once");
     AQModernItemCacheEnd(nav);
+    itemDeadline = nil;
     // A stalled shared host request must not hang both continuations indefinitely.
     AQModernItemCacheBegin(nav); __block int timedOut = 0, retried = 0;
     AQItemRequestFromQS = YES;
@@ -125,7 +143,7 @@ int main() { @autoreleasepool {
     AQItemRequestFromQS = NO;
     void (^lateHost)(id) = [hostCompletion copy];
     requestItems(nav, b, ^(id item) { if (!item) timedOut++; });
-    [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+    expireRequest();
     NSCAssert(timedOut == 2, @"shared pending host request times out both waiters");
     requestItems(nav, a, ^(id item) { if (item == data) retried++; });
     void (^retryHost)(id) = [hostCompletion copy]; lateHost(data); drain();
@@ -157,12 +175,13 @@ int main() { @autoreleasepool {
     requestItems(nav, a, ^(id item) { (void)item; }); AQItemRequestFromQS = NO;
     NSCAssert(hostRequests == staleNativeBefore + 2, @"old native response not cached in new session");
     AQModernItemCacheEnd(nav);
+    itemDeadline = nil;
     // A lone QS request times out before the coordinator deadline and cannot poison retry.
     AQModernItemCacheBegin(nav); __block int singleTimeout = 0, singleRetry = 0;
     AQItemRequestFromQS = YES;
     requestItems(nav, a, ^(id item) { if (!item) singleTimeout++; });
     AQItemRequestFromQS = NO; void (^lateSingle)(id) = [hostCompletion copy];
-    [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+    expireRequest();
     NSCAssert(singleTimeout == 1, @"first QS request has its own timeout");
     requestItems(nav, a, ^(id item) { if (item == data) singleRetry++; });
     void (^singleFresh)(id) = [hostCompletion copy]; lateSingle(data); drain();
