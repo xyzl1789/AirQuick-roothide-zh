@@ -173,9 +173,13 @@ int main() { @autoreleasepool {
     dispatch_sync(mixed.queue, ^{});
     NSCAssert(mixed.availableNodes.count == 2 && mixed.availableNodes.firstObject == apple, @"native and synthetic peers coexist");
     AQAirDropNode *android = mixed.availableNodes.lastObject; NSUUID *oldUUID = android.nodeIdentifier;
+    // On iOS 17 sharingd rewrites nodeIdentifier between the first two publications.
+    android.nodeIdentifier = NSUUID.UUID;
     AQSetAvailableNodes(mixed, @selector(setAvailableNodes:), nil);
     AQPublishDevices(mix, @[@{@"id": @"android", @"name": @"Android"}]); dispatch_sync(mixed.queue, ^{});
     NSCAssert(mixed.availableNodes.count == 1 && mixed.availableNodes.firstObject == android, @"nil native removal stays empty and preserves QS");
+    NSCAssert([mix.deviceIDs[oldUUID] isEqual:@"android"] && !mix.deviceIDs[android.nodeIdentifier],
+              @"only the original share-sheet UUID remains selectable after a system rewrite");
     AQSetAvailableNodes(mixed, @selector(setAvailableNodes:), @[apple]);
     AQPublishDevices(mix, @[]); dispatch_sync(mixed.queue, ^{});
     NSCAssert(mixed.availableNodes.count == 1 && mixed.availableNodes.firstObject == apple, @"QS removal preserves native");
@@ -187,12 +191,22 @@ int main() { @autoreleasepool {
     AQPublishDevices(mix, @[@{@"id": @"android", @"name": @"Android"}]); dispatch_sync(mixed.queue, ^{});
     AQAirDropNode *replacement = mixed.availableNodes.lastObject;
     NSCAssert(![replacement.nodeIdentifier isEqual:oldUUID], @"rediscovery changes synthetic identity");
-    AQAirDropNode *collision = [SFAirDropNode new]; collision.nodeIdentifier = replacement.nodeIdentifier; collision.node = @"native-collision";
+    NSUUID *route = replacement.nodeIdentifier;
+    replacement.nodeIdentifier = NSUUID.UUID;
+    AQAirDropNode *collision = [SFAirDropNode new]; collision.nodeIdentifier = route; collision.node = @"native-collision";
     AQSetAvailableNodes(mixed, @selector(setAvailableNodes:), @[collision]);
     NSCAssert(mixed.availableNodes.count == 1 && mixed.availableNodes.firstObject == collision, @"UUID collision hides synthetic node");
     originalsBeforeStale = originalControllerSends;
     AQSend(mixed, NULL, nil, collision, nil, nil);
     NSCAssert(originalControllerSends == originalsBeforeStale && !mix.transferID, @"ambiguous UUID fails closed");
+#if AQ_TEST_NODE_ENDPOINT_UUID
+    collision.nodeIdentifier = NSUUID.UUID;
+    collision.endpointUUID = route;
+    AQSetAvailableNodes(mixed, @selector(setAvailableNodes:), @[collision]);
+    AQSend(mixed, NULL, nil, route, nil, nil);
+    NSCAssert(mixed.availableNodes.count == 1 && originalControllerSends == originalsBeforeStale && !mix.transferID,
+              @"a native endpoint collision also hides and blocks the synthetic target");
+#endif
     originalSetAvailableNodes = NULL;
 
     AQTransfers = [NSMutableDictionary dictionary];
@@ -239,10 +253,12 @@ int main() { @autoreleasepool {
     NSUInteger beforeUnknownOriginal = originalControllerSends;
     AQSend(sender, NULL, nil, NSUUID.UUID, nil, nil);
     NSCAssert(originalControllerSends == beforeUnknownOriginal + 1 && !outgoing.transferID, @"unowned target goes to native");
-    AQAirDropNode *selected = [SFAirDropNode new];
-    selected.nodeIdentifier = NSUUID.UUID; selected.realName = @"Phone";
-    outgoing.nodes[@"device"] = selected; outgoing.deviceIDs[selected.nodeIdentifier] = @"device";
-    AQSend(sender, NULL, @[[NSURL URLWithString:@"https://example.org"]], selected, nil, nil);
+    AQPublishDevices(outgoing, @[@{@"id": @"device", @"name": @"Phone"}]); dispatch_sync(sender.queue, ^{});
+    AQAirDropNode *selected = outgoing.nodes[@"device"];
+    NSUUID *selectedRoute = selected.nodeIdentifier;
+    selected.nodeIdentifier = NSUUID.UUID;
+    AQPublishDevices(outgoing, @[@{@"id": @"device", @"name": @"Phone"}]); dispatch_sync(sender.queue, ^{});
+    AQSend(sender, NULL, @[[NSURL URLWithString:@"https://example.org"]], selectedRoute, nil, nil);
     NSString *sentID = outgoing.transferID;
     AQTransferToken *sentToken = objc_getAssociatedObject(selected, &AQNodeTransferKey);
     NSCAssert(sentID && [sentToken.identifier isEqual:sentID] && outgoing.token == sentToken, @"send tags selected node with transfer token");

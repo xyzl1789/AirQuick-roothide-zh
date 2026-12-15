@@ -14,9 +14,10 @@ static NSString *lastText;
 static NSString *lastID;
 static BOOL gateAllowed = YES, discoveryAllowed = YES;
 static NSUInteger gateInstalls, discoveryInstalls, lifecycleHooks;
-static IMP installedAppear, installedDisappear;
+static IMP installedWillAppear, installedAppear, installedDisappear;
 static BOOL missingOriginal;
-static NSUInteger nativeAppearCalls, nativeDisappearCalls;
+static NSUInteger nativeWillAppearCalls, nativeAppearCalls, nativeDisappearCalls, cacheBegins;
+static __weak id cachedNavigation, cacheAtWillAppear;
 static BOOL (^installedSubjectSelection)(NSUUID *);
 static NSMutableDictionary<NSUUID *, NSString *> *portableStatuses;
 static BOOL nativeDecorationAvailable;
@@ -54,8 +55,8 @@ BOOL AQModernDiscoverySetPIN(NSString *device, NSString *identifier, NSString *p
 }
 void AQModernDiscoverySetSelectionReady(BOOL ready) { readyFlag = ready; }
 BOOL AQModernInstallItemRequestObservation(Class navigation) { (void)navigation; return YES; }
-void AQModernItemCacheBegin(id navigation) { (void)navigation; }
-void AQModernItemCacheEnd(id navigation) { (void)navigation; }
+void AQModernItemCacheBegin(id navigation) { cacheBegins++; cachedNavigation = navigation; }
+void AQModernItemCacheEnd(id navigation) { if (cachedNavigation == navigation) cachedNavigation = nil; }
 BOOL AQInstallModernDiscovery(void) { discoveryInstalls++; return discoveryAllowed; }
 BOOL AQModernRequestItemData(id controller, void (^completion)(id)) {
     (void)controller; requests++; if (!requestAllowed) return NO;
@@ -85,6 +86,7 @@ NSArray<NSItemProvider *> *AQModernProvidersFromItemData(id data) { return [data
 @end
 extern "C" void MSHookMessageEx(Class cls, SEL selector, IMP replacement, IMP *original) {
     lifecycleHooks++;
+    if (selector == @selector(viewWillAppear:)) installedWillAppear = replacement;
     if (selector == @selector(viewDidAppear:)) installedAppear = replacement;
     if (selector == @selector(viewDidDisappear:)) installedDisappear = replacement;
     if (original) *original = missingOriginal ? NULL : method_getImplementation(class_getInstanceMethod(cls, selector));
@@ -92,6 +94,7 @@ extern "C" void MSHookMessageEx(Class cls, SEL selector, IMP replacement, IMP *o
 
 @interface AQPreflightDiscovery : NSObject @end
 @implementation AQPreflightDiscovery
+- (void)viewWillAppear:(BOOL)animated { nativeWillAppearCalls++; cacheAtWillAppear = cachedNavigation; }
 - (void)viewDidAppear:(BOOL)animated { nativeAppearCalls++; }
 - (void)viewDidDisappear:(BOOL)animated { nativeDisappearCalls++; }
 @end
@@ -119,6 +122,9 @@ extern "C" void MSHookMessageEx(Class cls, SEL selector, IMP replacement, IMP *o
 @implementation AQPortableNavigation
 - (void)airDropViewServiceRequestingSharedItemsWithDataRequest:(id)request completionHandler:(void (^)(id))completion {}
 @end
+static void willAppear(id controller) {
+    ((void (*)(id, SEL, BOOL))installedWillAppear)(controller, @selector(viewWillAppear:), NO);
+}
 static void appear(id controller) {
     ((void (*)(id, SEL, BOOL))installedAppear)(controller, @selector(viewDidAppear:), NO);
 }
@@ -135,6 +141,7 @@ static AQTestController *makeController(Class pickerClass) {
     controller.childViewControllers = @[];
     controller.view = [AQTestView new]; controller.view.window = [NSObject new];
     AQModernSession *session = [AQModernSession new]; session.controller = controller; session.picker = controller;
+    session.navigation = navigation;
     session.visible = YES; session.generation = 1; session.transfers = [NSMutableDictionary dictionary];
     [AQModernSessions setObject:session forKey:controller]; return controller;
 }
@@ -154,13 +161,14 @@ int main(void) { @autoreleasepool {
     gateAllowed = YES; discoveryAllowed = NO;
     NSCAssert(!AQInstallPortableUI() && lifecycleHooks == 0, @"discovery failure does not hook UIKit");
     discoveryAllowed = YES; missingOriginal = YES;
-    NSCAssert(!AQInstallPortableUI() && !AQModernEnabled && lifecycleHooks == 2, @"missing original keeps lifecycle readiness disabled");
-    appear([AQTestController new]); disappear([AQTestController new]);
-    NSCAssert(nativeAppearCalls == 0 && nativeDisappearCalls == 0, @"missing original is never invoked");
+    NSCAssert(!AQInstallPortableUI() && !AQModernEnabled && lifecycleHooks == 3, @"missing original keeps lifecycle readiness disabled");
+    willAppear([AQTestController new]); appear([AQTestController new]); disappear([AQTestController new]);
+    NSCAssert(nativeWillAppearCalls == 0 && nativeAppearCalls == 0 && nativeDisappearCalls == 0, @"missing original is never invoked");
     missingOriginal = NO;
-    NSCAssert(AQInstallPortableUI() && AQModernEnabled && lifecycleHooks == 4, @"shared UUID route enables both lifecycle hooks");
-    appear([AQTestController new]); disappear([AQTestController new]);
-    NSCAssert(nativeAppearCalls == 1 && nativeDisappearCalls == 1, @"unrelated controller preserves each native lifecycle call");
+    NSCAssert(AQInstallPortableUI() && AQModernEnabled && lifecycleHooks == 6, @"shared UUID route enables all lifecycle hooks");
+    willAppear([AQTestController new]); appear([AQTestController new]); disappear([AQTestController new]);
+    NSCAssert(nativeWillAppearCalls == 1 && nativeAppearCalls == 1 && nativeDisappearCalls == 1 && !cacheBegins,
+              @"unrelated controller preserves each native lifecycle call without starting a cache");
     Class pickerClass = AQTestController.class;
     AQModernSessions = [NSMapTable weakToStrongObjectsMapTable]; AQModernTransfers = [NSMutableDictionary dictionary];
     AQModernEnabled = YES;
@@ -299,10 +307,15 @@ int main(void) { @autoreleasepool {
     portableStatuses = [NSMutableDictionary dictionary];
     AQPortableNavigation *portableNav = [AQPortableNavigation new];
     AQTestController *portable = [AQTestController new];
-    portable.view = [AQTestView new]; portable.view.window = [NSObject new];
+    portable.view = [AQTestView new];
     portable.navigationController = portableNav; portableNav.topViewController = portable;
+    willAppear(portable);
+    NSCAssert(cacheAtWillAppear == portableNav && cacheBegins == 1, @"observe stock requests before native viewWillAppear, even without a window");
+    portable.view.window = [NSObject new];
+    oldRequests = requests; AQPortableRoute(uuid);
+    NSCAssert(!readyFlag && requests == oldRequests, @"preparing the cache does not enable selection before viewDidAppear");
     appear(portable);
-    NSCAssert([AQModernSessions objectForKey:portable] && readyFlag, @"capability-matched stock sheet needs no 17 picker class");
+    NSCAssert(readyFlag && cachedNavigation == portableNav && cacheBegins == 1, @"viewDidAppear enables selection without resetting the early cache");
     devices[uuid] = @"one"; [owners removeAllObjects]; oldRequests = requests;
     AQPortableRoute([NSUUID UUID]); NSCAssert(requests == oldRequests, @"native UUID is untouched");
     AQPortableRoute(uuid); NSCAssert(requests == oldRequests + 1 && [portableStatuses[uuid] isEqual:@"準備中"], @"portable selection prepares shared items");
@@ -327,7 +340,24 @@ int main(void) { @autoreleasepool {
     NSCAssert([owners[@"one"] isEqual:retryTransfer] && AQModernTransfers[retryTransfer], @"late failed-transfer callback cannot end the retry");
     event(retryTransfer, @"cancelled", nil);
     NSCAssert(!owners[@"one"] && !AQModernTransfers[retryTransfer], @"retry terminal releases its own slot");
-    disappear(portable); NSCAssert(!readyFlag, @"portable dismissal stops discovery readiness");
+    portable.navigationController = nil;
+    disappear(portable);
+    NSCAssert(!readyFlag && !cachedNavigation, @"dismissal ends the original cache even after navigation detaches");
+    portable.navigationController = portableNav;
+    appear(portable);
+    NSCAssert(readyFlag && cachedNavigation == portableNav && cacheBegins == 2, @"later viewDidAppear can start a fresh cache without viewWillAppear");
+    oldRequests = requests; AQPortableRoute(uuid);
+    NSCAssert(requests == oldRequests + 1, @"later display does not reuse providers from the previous sheet");
+    AQTestController *next = [AQTestController new];
+    next.view = [AQTestView new]; next.view.window = [NSObject new];
+    next.navigationController = portableNav; portableNav.topViewController = next;
+    willAppear(next);
+    disappear(portable);
+    NSCAssert(cachedNavigation == portableNav && cacheBegins == 3 && !owners[@"one"],
+              @"outgoing controller cannot close the next controller's pending cache");
+    appear(next);
+    NSCAssert(readyFlag && cacheBegins == 3, @"the next controller keeps its prepared cache");
+    disappear(next);
     nativeDecorationAvailable = YES;
     AQTestController *native = makeController(pickerClass);
     [portableStatuses removeAllObjects];

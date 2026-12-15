@@ -68,7 +68,7 @@
 @end
 
 // Ownership probes also inspect foreign nodes that do not have tweak-added selectors.
-static char AQNodeTransferKey, AQNodeOwnedKey;
+static char AQNodeTransferKey, AQNodeRouteKey;
 static NSMutableSet<NSUUID *> *AQOwnedUUIDs;
 static NSMutableSet<AQOutgoingState *> *AQControllers;
 static NSMutableDictionary<NSString *, AQOutgoingState *> *AQTransfers;
@@ -81,15 +81,28 @@ static void AQHandleTransferEvent(NSDictionary *event);
 static BOOL AQOwnedUUID(NSUUID *uuid) {
     @synchronized (AQOutgoingState.class) { return uuid && [AQOwnedUUIDs containsObject:uuid]; }
 }
+// sharingd can replace nodeIdentifier after publication. The share sheet still
+// selects the original endpoint UUID, including on later discovery updates.
+static NSUUID *AQNodeRoute(id node) {
+    return node ? objc_getAssociatedObject(node, &AQNodeRouteKey) : nil;
+}
+static BOOL AQNativeUsesUUID(NSArray *nativeNodes, NSUUID *uuid) {
+    if (!uuid) return NO;
+    for (id node in nativeNodes) {
+        if ([node respondsToSelector:@selector(nodeIdentifier)] && [uuid isEqual:[node nodeIdentifier]]) return YES;
+        if ([node respondsToSelector:@selector(endpointUUID)] && [uuid isEqual:[node endpointUUID]]) return YES;
+    }
+    return NO;
+}
 static NSUUID *AQNewOwnedUUID(NSArray *nativeNodes) {
     @synchronized (AQOutgoingState.class) {
         if (!AQOwnedUUIDs) AQOwnedUUIDs = [NSMutableSet set];
         if (AQOwnedUUIDs.count >= 2048) return nil;
         for (NSUInteger i = 0; i < 4; i++) {
             NSUUID *uuid = NSUUID.UUID;
-            BOOL collision = [AQOwnedUUIDs containsObject:uuid];
-            for (id node in nativeNodes) if ([node respondsToSelector:@selector(nodeIdentifier)] && [[node nodeIdentifier] isEqual:uuid]) collision = YES;
-            if (!collision) { [AQOwnedUUIDs addObject:uuid]; return uuid; }
+            if (![AQOwnedUUIDs containsObject:uuid] && !AQNativeUsesUUID(nativeNodes, uuid)) {
+                [AQOwnedUUIDs addObject:uuid]; return uuid;
+            }
         }
         return nil;
     }
@@ -97,9 +110,8 @@ static NSUUID *AQNewOwnedUUID(NSArray *nativeNodes) {
 static NSArray *AQCombinedNodes(AQOutgoingState *state) {
     NSMutableArray *nodes = [NSMutableArray arrayWithArray:state.nativeNodes ?: @[]];
     for (AQAirDropNode *node in state.syntheticNodes ?: @[]) {
-        BOOL collision = NO;
-        for (id native in state.nativeNodes ?: @[]) if ([native respondsToSelector:@selector(nodeIdentifier)] && [[native nodeIdentifier] isEqual:node.nodeIdentifier]) { collision = YES; break; }
-        if (!collision) [nodes addObject:node];
+        if (!AQNativeUsesUUID(state.nativeNodes, AQNodeRoute(node)) &&
+            !AQNativeUsesUUID(state.nativeNodes, node.nodeIdentifier)) [nodes addObject:node];
     }
     return nodes;
 }
@@ -132,7 +144,7 @@ static void AQPublishDevices(AQOutgoingState *state, NSArray<NSDictionary *> *de
                     @synchronized (AQOutgoingState.class) { [AQOwnedUUIDs removeObject:uuid]; }
                     continue;
                 }
-                objc_setAssociatedObject(node, &AQNodeOwnedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                objc_setAssociatedObject(node, &AQNodeRouteKey, uuid, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
                 node.nodeIdentifier = uuid;
                 if ([node respondsToSelector:@selector(setEndpointUUID:)]) node.endpointUUID = uuid;
                 node.transportBundleID = @"com.apple.UIKit.activity.AirDrop";
@@ -141,8 +153,9 @@ static void AQPublishDevices(AQOutgoingState *state, NSArray<NSDictionary *> *de
             node.realName = name;
             node.displayName = state.pin && [deviceID isEqual:state.transferDevice] ? [NSString stringWithFormat:@"%@ · %@", name, state.pin] : name;
             node.model = @"Android";
-            if (!node.nodeIdentifier) continue;
-            state.deviceIDs[node.nodeIdentifier] = deviceID;
+            NSUUID *route = AQNodeRoute(node);
+            if (!route || !node.nodeIdentifier) continue;
+            state.deviceIDs[route] = deviceID;
             [present addObject:deviceID];
             [nodes addObject:node];
         }
@@ -241,7 +254,7 @@ static void AQInstallControllerState(Class controller) {
         return;
     }
     NSMutableArray *native = [NSMutableArray array];
-    for (id node in nodes) if (!objc_getAssociatedObject(node, &AQNodeOwnedKey)) [native addObject:node];
+    for (id node in nodes) if (!AQNodeRoute(node)) [native addObject:node];
     state.nativeNodes = native;
     %orig(AQCombinedNodes(state));
     // Native may notify with its unmerged input after setting the property.
@@ -269,7 +282,7 @@ static void AQInstallControllerNodeHooks(Class controller) {
     state.nodes = [NSMutableDictionary dictionary];
     state.deviceIDs = [NSMutableDictionary dictionary];
     NSMutableArray *nativeNodes = [NSMutableArray array];
-    for (id node in controller.availableNodes ?: @[]) if (!objc_getAssociatedObject(node, &AQNodeOwnedKey)) [nativeNodes addObject:node];
+    for (id node in controller.availableNodes ?: @[]) if (!AQNodeRoute(node)) [nativeNodes addObject:node];
     state.nativeNodes = nativeNodes;
     controller.aq_outgoingState = state;
     %orig;
@@ -306,18 +319,16 @@ static void AQInstallControllerNodeHooks(Class controller) {
 - (void)send:(id)items to:(id)target itemPreviewData:(id)preview requestSource:(id)source {
     AQAirDropController *controller = self;
     AQOutgoingState *state = controller.aq_outgoingState;
-    NSUUID *uuid = [target isKindOfClass:NSUUID.class] ? target : nil;
+    NSUUID *uuid = [target isKindOfClass:NSUUID.class] ? target : AQNodeRoute(target);
     if (!uuid && [target respondsToSelector:@selector(nodeIdentifier)]) uuid = [target nodeIdentifier];
     NSString *device = uuid ? state.deviceIDs[uuid] : nil;
     NSLog(@"AirQuick: outgoing selection active=%d known=%d busy=%d", state.active, device != nil, state.transferID != nil);
-    BOOL owned = AQOwnedUUID(uuid) || (target && objc_getAssociatedObject(target, &AQNodeOwnedKey));
-    if (owned && uuid) for (id native in state.nativeNodes ?: @[]) {
-        if ([native respondsToSelector:@selector(nodeIdentifier)] && [[native nodeIdentifier] isEqual:uuid]) return;
-    }
-    if (!owned && !device) {
+    if (!AQOwnedUUID(uuid) && !device) {
         %orig;
         return;
     }
+    if (AQNativeUsesUUID(state.nativeNodes, uuid) ||
+        (device && AQNativeUsesUUID(state.nativeNodes, state.nodes[device].nodeIdentifier))) return;
     // A stale synthetic UUID remains owned after discovery and controller teardown.
     if (!state.active || !device) { NSLog(@"AirQuick: stale synthetic selection"); return; }
     if (state.transferID) {

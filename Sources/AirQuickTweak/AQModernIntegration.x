@@ -14,6 +14,7 @@
 #import "AQHookSignature.h"
 
 @interface AQModernViewController : NSObject
+- (void)viewWillAppear:(BOOL)animated;
 - (void)viewDidAppear:(BOOL)animated;
 - (void)viewDidDisappear:(BOOL)animated;
 @property(nonatomic, readonly) NSArray *childViewControllers;
@@ -50,6 +51,7 @@ static id AQModernPicker(id controller) {
 @class AQModernTransfer;
 @interface AQModernSession : NSObject
 @property(nonatomic, weak) id controller;
+@property(nonatomic, weak) id navigation;
 @property(nonatomic, weak) id picker;
 @property(nonatomic) BOOL visible;
 @property(nonatomic) NSUInteger generation;
@@ -90,6 +92,7 @@ static BOOL AQRender(id picker, NSUUID *uuid, AQModernDecorationState state, dou
 static BOOL AQModernLive(AQModernSession *session) {
     id controller = session.controller, picker = session.picker;
     return NSThread.isMainThread && session.visible && controller && picker &&
+        session.navigation == [(AQModernViewController *)controller navigationController] &&
         AQModernPicker(controller) == picker && [(AQModernView *)[(AQModernViewController *)controller view] window] != nil;
 }
 
@@ -270,22 +273,41 @@ FOUNDATION_EXPORT __attribute__((visibility("default"), used)) void AQModernCanc
         AQModernEnd(transfer, AQModernDecorationCancelled, nil, YES);
 }
 
-static void AQModernDidAppear(id controller) {
-    if (!NSThread.isMainThread) { NSLog(@"AirQuick: modern appearance was not on main"); return; }
+static void AQModernEndPicker(AQModernSession *session) {
+    session.visible = NO;
+    AQModernCancelSession(session);
+    AQModernItemCacheEnd(session.navigation);
+    session.navigation = nil;
+}
+
+// iOS can request the host's items while the picker is appearing. Observe that
+// first request, but keep selection disabled until the window is on screen.
+static AQModernSession *AQModernPreparePicker(id controller) {
+    if (!AQModernEnabled || !NSThread.isMainThread) return nil;
     id picker = AQModernPicker(controller);
-    if (!picker) return;
+    if (!picker) return nil;
     id navigation = [(AQModernViewController *)controller navigationController];
-    id window = [(AQModernView *)[(AQModernViewController *)controller view] window];
-    BOOL itemRequest = [navigation respondsToSelector:@selector(airDropViewServiceRequestingSharedItemsWithDataRequest:completionHandler:)];
-    if (!AQModernEnabled || !window || !itemRequest || !AQModernInstallItemRequestObservation([navigation class])) return;
     AQModernSession *session = [AQModernSessions objectForKey:controller];
+    if (session.navigation == navigation) return session;
+    if (!AQModernInstallItemRequestObservation([navigation class])) return nil;
+    // A new top controller may appear before the old one's didDisappear.
+    // End the previous owner now so it cannot invalidate the new cache later.
+    for (AQModernSession *previous in AQModernSessions.objectEnumerator.allObjects)
+        if (previous.navigation == navigation) AQModernEndPicker(previous);
     if (!session) {
         session = [AQModernSession new]; session.controller = controller;
         session.transfers = [NSMutableDictionary dictionary];
         [AQModernSessions setObject:session forKey:controller];
-    } else AQModernCancelSession(session);
-    session.picker = picker; session.visible = YES; session.generation++;
+    } else if (session.navigation || session.visible) AQModernEndPicker(session);
+    session.picker = picker; session.navigation = navigation; session.generation++;
     AQModernItemCacheBegin(navigation);
+    return session;
+}
+
+static void AQModernDidAppear(id controller) {
+    AQModernSession *session = AQModernPreparePicker(controller);
+    if (!session || ![(AQModernView *)[(AQModernViewController *)controller view] window]) return;
+    session.visible = YES;
     AQModernRefreshReadiness();
 }
 
@@ -293,20 +315,15 @@ static void AQModernDidDisappear(id controller) {
     if (!NSThread.isMainThread) {
         dispatch_async(dispatch_get_main_queue(), ^{
             AQModernSession *detached = [AQModernSessions objectForKey:controller];
-            if (detached && ![(AQModernView *)[(AQModernViewController *)controller view] window]) {
-                detached.visible = NO; AQModernCancelSession(detached);
-                AQModernItemCacheEnd([(AQModernViewController *)controller navigationController]);
-                AQModernRefreshReadiness();
-            }
+            if (detached && ![(AQModernView *)[(AQModernViewController *)controller view] window])
+                AQModernDidDisappear(controller);
         });
         return;
     }
     AQModernSession *session = [AQModernSessions objectForKey:controller];
     if (!session) return;
-    session.visible = NO;
     // The sender is scoped to this stock sheet; hiding it cancels only its QS transfers.
-    AQModernCancelSession(session);
-    AQModernItemCacheEnd([(AQModernViewController *)controller navigationController]);
+    AQModernEndPicker(session);
     AQModernRefreshReadiness();
     NSLog(@"AirQuick: modern disappearing main=%d dismissing=%d moving=%d parent=%d",
           NSThread.isMainThread, [(AQModernViewController *)controller isBeingDismissed],
@@ -316,6 +333,13 @@ static void AQModernDidDisappear(id controller) {
 
 %group AQModernLifecycle
 %hook AQModernViewController
+- (void)viewWillAppear:(BOOL)animated {
+    if (!&%orig) return;
+    AQModernPreparePicker(self);
+    %orig;
+}
+static BOOL AQModernWillAppearHookReady(void) { return &%orig != NULL; }
+
 - (void)viewDidAppear:(BOOL)animated {
     if (!&%orig) return;
     %orig;
@@ -351,7 +375,8 @@ static void AQPortableRoute(NSUUID *uuid) {
 static BOOL AQInstallPortableUI(void) {
     Class viewController = NSClassFromString(@"UIViewController");
     const char *arguments[] = {@encode(BOOL)};
-    if (!AQMethodMatches(viewController, @selector(viewDidAppear:), arguments, 1) ||
+    if (!AQMethodMatches(viewController, @selector(viewWillAppear:), arguments, 1) ||
+        !AQMethodMatches(viewController, @selector(viewDidAppear:), arguments, 1) ||
         !AQMethodMatches(viewController, @selector(viewDidDisappear:), arguments, 1)) return NO;
     if (!AQInstallSubjectSelection(^BOOL(NSUUID *uuid) {
         if (!AQModernLookupUUID(uuid, NULL)) return NO;
@@ -366,7 +391,7 @@ static BOOL AQInstallPortableUI(void) {
         if (note.object == AQNearbyBridge.shared && [note.userInfo isKindOfClass:NSDictionary.class]) AQModernTransferEvent(note.userInfo);
     }];
     %init(AQModernLifecycle, AQModernViewController = viewController);
-    AQModernEnabled = AQModernAppearanceHookReady() && AQModernDisappearanceHookReady();
+    AQModernEnabled = AQModernWillAppearHookReady() && AQModernAppearanceHookReady() && AQModernDisappearanceHookReady();
     if (AQModernEnabled) AQModernSetCancelHandler(AQModernCancelNative18);
     return AQModernEnabled;
 }

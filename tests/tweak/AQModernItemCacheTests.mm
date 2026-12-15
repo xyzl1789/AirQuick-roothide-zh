@@ -107,6 +107,17 @@ int main() { @autoreleasepool {
     AQItemRequestFromQS = NO;
     drain(); NSCAssert(hostRequests == before + 1 && stockFirst == 1 && qsSecond == 1, @"stock first and QS second share one host response");
     AQModernItemCacheEnd(nav);
+    // Selection may arrive while the stock request made during presentation is still pending.
+    AQModernItemCacheBegin(nav);
+    before = hostRequests; stockFirst = qsSecond = 0;
+    requestItems(nav, a, ^(id item) { if (item == data) stockFirst++; });
+    AQItemRequestFromQS = YES;
+    requestItems(nav, b, ^(id item) { if (item == data) qsSecond++; });
+    AQItemRequestFromQS = NO;
+    NSCAssert(hostRequests == before + 1 && !stockFirst && !qsSecond, @"QS joins the pending stock request without asking the host twice");
+    hostCompletion(data); hostCompletion(data); drain();
+    NSCAssert(stockFirst == 1 && qsSecond == 1, @"stock and QS each receive the same pending response once");
+    AQModernItemCacheEnd(nav);
     // A stalled shared host request must not hang both continuations indefinitely.
     AQModernItemCacheBegin(nav); __block int timedOut = 0, retried = 0;
     AQItemRequestFromQS = YES;
