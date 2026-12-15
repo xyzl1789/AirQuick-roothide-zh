@@ -19,11 +19,19 @@ if [[ -n "${AQ_PACKAGE_DIR:-}" ]]; then
 fi
 core_key=$(./scripts/core-build-key.sh)
 receipt="$AQ_CORE_DERIVED_DATA/airquick-framework-$core_key.sha256"
-rm -f "$receipt"
-./AirQuickCore/scripts/build-framework.sh
-[[ "$(./scripts/core-build-key.sh)" == "$core_key" ]] || { echo 'Core inputs changed during build' >&2; exit 1; }
-(cd "$AQ_CORE_DERIVED_DATA/Build/Products/Release-iphoneos" && \
-  shasum -a 256 AirQuickCore.framework/AirQuickCore > "$receipt")
+products="$AQ_CORE_DERIVED_DATA/Build/Products/Release-iphoneos"
+if [[ ${AQ_REUSE_CORE:-0} == 1 && -f "$receipt" ]]; then
+  # Do not mint a fresh receipt for a restored binary. Check both the framework
+  # and the pinned checkouts used for the license files before linking.
+  ./AirQuickCore/scripts/verify-swiftpm-lock.sh "$AQ_SOURCE_PACKAGES_DIR"
+  "$MAKE_TOOL" verify-core-framework
+  echo "Reusing verified AirQuickCore.framework ($core_key)"
+else
+  rm -f "$receipt"
+  ./AirQuickCore/scripts/build-framework.sh
+  [[ "$(./scripts/core-build-key.sh)" == "$core_key" ]] || { echo 'Core inputs changed during build' >&2; exit 1; }
+  (cd "$products" && shasum -a 256 AirQuickCore.framework/{AirQuickCore,Info.plist}) > "$receipt"
+fi
 ./scripts/build-modern-progress.sh
 # shortcut: omit dSYM while dsymutil hangs on this host; restore it when fixed.
 make_args=(package FINALPACKAGE=1 TARGET_DSYMUTIL= "_THEOS_LOCAL_DATA_DIR=$THEOS_DATA_DIR")

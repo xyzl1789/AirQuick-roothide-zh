@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    if: github.event.deleted != true
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      THEOS: ${{ github.workspace }}/.build/ci/theos
+      AQ_NEARBY_SOURCE: ${{ github.workspace }}/.build/ci/nearby
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Check release version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(awk -F': *' '$1=="Version"{print $2; exit}' control)
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "Expected tag v$version"; exit 1; }
+
+      - name: Check out Theos
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: theos/theos
+          ref: 304e0799973e8145f32e4ca2de6c747a84b758ce
+          path: .build/ci/theos
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Prepare toolchain and fingerprint Core
+        id: core
+        run: |
+          brew install xcodegen dpkg ldid make xz
+          xcodebuild -version
+          toolchain=$({ xcodebuild -version; xcrun --sdk iphoneos --show-sdk-build-version; xcodegen --version; } | shasum -a 256 | cut -d ' ' -f 1)
+          echo "key=$toolchain-$(git -C AirQuickCore rev-parse HEAD)-$(./scripts/core-build-key.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Run host tests
+        run: ./scripts/test.sh
+
+      # Keep the original receipt and SwiftPM checkouts for verification and
+      # license packaging. Never restore a different Core key by prefix.
+      - name: Cache verified release framework
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build/core-p2p/Build/Products/Release-iphoneos/AirQuickCore.framework
+            .build/core-p2p/airquick-framework-*.sha256
+            .build/core-p2p/SourcePackages
+          key: core-v1-${{ runner.arch }}-${{ steps.core.outputs.key }}
+
+      # Fetch only the four direct submodules used by the pinned SDK verifier.
+      - name: Fetch pinned Nearby sources
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base=$(sed -n 's/^BASE=//p' AirQuickCore/scripts/prepare-nearby-sdk.sh)
+          [[ "$base" =~ ^[a-f0-9]{40}$ ]]
+          git init -q "$AQ_NEARBY_SOURCE"
+          cd "$AQ_NEARBY_SOURCE"
+          git fetch --depth 1 https://github.com/google/nearby.git "$base"
+          git checkout --detach FETCH_HEAD
+          git submodule update --init --depth 1 --jobs 4
+
+      - name: Build and verify rootless DEB
+        env:
+          AQ_REUSE_CORE: ${{ steps.cache.outputs.cache-hit == 'true' && '1' || '0' }}
+          AQ_PACKAGE_DIR: ${{ runner.temp }}/dist
+        run: |
+          log="$RUNNER_TEMP/build-package.log"
+          ./scripts/build-package.sh > "$log" 2>&1 || { tail -200 "$log"; exit 1; }
+          tail -80 "$log"
+          package=$(cat .theos/last_package)
+          version=$(dpkg-deb -f "$package" Version)
+          [[ "$version" == "$(awk -F': *' '$1=="Version"{print $2; exit}' control)" ]]
+          cd "$AQ_PACKAGE_DIR"
+          shasum -a 256 "${package##*/}" > "${package##*/}.sha256"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: AirQuick-rootless
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: AirQuick-rootless
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c ./*.deb.sha256
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" ./*.deb ./*.deb.sha256 --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" ./*.deb ./*.deb.sha256 --verify-tag --generate-notes
+          fi

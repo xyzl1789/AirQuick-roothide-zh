@@ -48,7 +48,8 @@ include $(THEOS_MAKE_PATH)/bundle.mk
 verify-core-framework:
 	@set -e; key=$$(./scripts/core-build-key.sh); cd "$(AQ_CORE_DERIVED_DATA)"; \
 	  receipt="$$PWD/airquick-framework-$$key.sha256"; cd Build/Products/Release-iphoneos; \
-	  shasum -a 256 -c "$$receipt" || \
+	  expected=$$(shasum -a 256 AirQuickCore.framework/AirQuickCore AirQuickCore.framework/Info.plist); \
+	  printf '%s\n' "$$expected" | cmp - "$$receipt" || \
 	    { echo "Core does not match current build inputs; run scripts/build-package.sh" >&2; exit 1; }
 
 after-stage:: verify-core-framework
