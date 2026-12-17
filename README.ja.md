@@ -222,7 +222,12 @@ ON の間は 11 分を超えても「すべての人」が保たれることと�
 
 ## インストール
 
-[Releases](https://github.com/yyyywaiwai/AirQuickTweak/releases) から `com.yyyywaiwai.airquick_<version>_iphoneos-arm64.deb` を取得し、Sileo / Zebra / Filza または `dpkg -i` でインストールします。
+Sileo か Zebra にリポジトリ `https://repo.yyyywaiwai.com/` を追加し、そこから AirQuick をインストールします。以降の更新もパッケージマネージャーから受け取れます。
+
+- 端末で [repo.yyyywaiwai.com](https://repo.yyyywaiwai.com/) を開き、「Sileo に追加」をタップします。Zebra を使う場合は、右の ▼ から「Zebra に追加」を選びます。
+- または、Sileo か Zebra の「ソース」タブで「+」をタップし、`https://repo.yyyywaiwai.com/` を入力します。
+
+[Releases](https://github.com/yyyywaiwai/AirQuickTweak/releases) から `com.yyyywaiwai.airquick_<version>_iphoneos-arm64.deb` を取得し、Sileo / Zebra / Filza または `dpkg -i` でインストールすることもできます。
 
 インストール・更新時には `sharingd` と `AirDrop` を終了して新版を読み込みます。respring や再起動は不要です。**進行中の共有は中断するため、転送していない状態で導入してください。**
 

@@ -222,7 +222,12 @@ Verified on real devices: iPhone 12 mini (iOS 17.0) and iPhone 6s (iOS 15.8.8). 
 
 ## Install
 
-Download `com.yyyywaiwai.airquick_<version>_iphoneos-arm64.deb` from the [Releases](https://github.com/yyyywaiwai/AirQuickTweak/releases) page and install it with Sileo, Zebra, Filza or `dpkg -i`.
+Add the repository `https://repo.yyyywaiwai.com/` to Sileo or Zebra and install AirQuick from it; later updates arrive through the package manager.
+
+- On the device, open [repo.yyyywaiwai.com](https://repo.yyyywaiwai.com/) and tap **Add to Sileo**. For Zebra, choose **Add to Zebra** from the ▼ next to it.
+- Or open the Sources tab in Sileo or Zebra, tap **+** and enter `https://repo.yyyywaiwai.com/`.
+
+You can also download `com.yyyywaiwai.airquick_<version>_iphoneos-arm64.deb` from the [Releases](https://github.com/yyyywaiwai/AirQuickTweak/releases) page and install it with Sileo, Zebra, Filza or `dpkg -i`.
 
 Installing or updating terminates `sharingd` and `AirDrop` so the new version loads; no respring or reboot is needed. An in-progress share is interrupted, so install when nothing is transferring.
 
