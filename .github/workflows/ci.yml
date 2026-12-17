@@ -121,3 +121,11 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" ./*.deb ./*.deb.sha256 --verify-tag --generate-notes
           fi
+
+  # Ask the APT repository (https://repo.yyyywaiwai.com/) to import the
+  # release. Without the secret, its scheduled sync imports it later.
+  jbrepo:
+    needs: release
+    uses: yyyywaiwai/yyyywaiwai-jbrepo/.github/workflows/request-publish.yml@main
+    secrets:
+      token: ${{ secrets.JBREPO_DISPATCH_TOKEN }}
