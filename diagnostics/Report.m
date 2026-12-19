@@ -108,16 +108,16 @@ static NSURL *AQWriteExport(NSData *data, NSError **error) {
     if (testTemporaryRoot) root = testTemporaryRoot;
 #endif
     NSString *path = [root stringByAppendingPathComponent:@"AirQuickDiagnosticsExports"];
-    if (mkdir(path.fileSystemRepresentation, 0700) < 0 && errno != EEXIST) { if (error) *error = AQError(@"共有ファイルの保存先を作成できません。"); return nil; }
+    if (mkdir(path.fileSystemRepresentation, 0700) < 0 && errno != EEXIST) { if (error) *error = AQError(@"无法创建分享文件的保存目录。"); return nil; }
     int directory = open(path.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     struct stat st;
     if (directory < 0 || fstat(directory, &st) || !S_ISDIR(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0077)) {
         if (directory >= 0) close(directory);
-        if (error) *error = AQError(@"共有ファイルの保存先を確認できません。"); return nil;
+        if (error) *error = AQError(@"无法确认分享文件的保存目录。"); return nil;
     }
     NSString *template = [path stringByAppendingPathComponent:@"airquick-XXXXXX.jsonl"];
     char *name = strdup(template.fileSystemRepresentation);
-    if (!name) { close(directory); if (error) *error = AQError(@"共有ファイルを作成できません。"); return nil; }
+    if (!name) { close(directory); if (error) *error = AQError(@"无法创建分享文件。"); return nil; }
     int fd = mkstemps(name, 6);
     struct stat entry;
     const char *base = strrchr(name, '/');
@@ -132,7 +132,7 @@ static NSURL *AQWriteExport(NSData *data, NSError **error) {
         offset += (NSUInteger)n;
     }
     if (fd >= 0 && close(fd) < 0) ok = NO;
-    if (!ok) { if (fd >= 0 && fstatat(directory, base, &entry, AT_SYMLINK_NOFOLLOW) == 0 && st.st_dev == entry.st_dev && st.st_ino == entry.st_ino) unlinkat(directory, base, 0); free(name); close(directory); if (error) *error = AQError(@"共有ファイルの書き込みに失敗しました。"); return nil; }
+    if (!ok) { if (fd >= 0 && fstatat(directory, base, &entry, AT_SYMLINK_NOFOLLOW) == 0 && st.st_dev == entry.st_dev && st.st_ino == entry.st_ino) unlinkat(directory, base, 0); free(name); close(directory); if (error) *error = AQError(@"写入分享文件失败。"); return nil; }
     NSURL *url = [NSURL fileURLWithFileSystemRepresentation:name isDirectory:NO relativeToURL:nil];
     free(name); close(directory);
     return url;
@@ -142,9 +142,9 @@ NSURL *AQExportDiagnosticReport(NSError **error) {
     if (error) *error = nil;
     int directory = AQOpenDirectory();
     NSDictionary *status = directory < 0 ? nil : AQStatusFromDirectory(directory);
-    if (!status) { if (directory >= 0) close(directory); if (error) *error = AQError(@"診断状態を読み取れません。"); return nil; }
+    if (!status) { if (directory >= 0) close(directory); if (error) *error = AQError(@"无法读取诊断状态。"); return nil; }
     if (![@[@"stopped", @"error"] containsObject:status[@"state"]]) {
-        close(directory); if (error) *error = AQError(@"収集停止後に共有してください。"); return nil;
+        close(directory); if (error) *error = AQError(@"请停止记录后再分享。"); return nil;
     }
     NSData *log = AQReadFile(directory, "current.jsonl", AQLogLimit);
     NSString *reportError = log ? nil : @"log_unavailable";
@@ -165,13 +165,13 @@ NSURL *AQExportDiagnosticReport(NSError **error) {
     NSDictionary *after = AQStatusFromDirectory(directory);
     close(directory);
     if (!after || ![after[@"session"] isEqual:status[@"session"]] || ![after[@"state"] isEqual:status[@"state"]]) {
-        if (error) *error = AQError(@"診断状態が変わりました。収集停止後に再度お試しください。"); return nil;
+        if (error) *error = AQError(@"诊断状态已变化。请停止记录后重试。"); return nil;
     }
     NSMutableDictionary *footer = [status mutableCopy];
     footer[@"source"] = @"export"; footer[@"event"] = @"status";
     if (reportError) footer[@"reportError"] = reportError;
     NSData *json = [NSJSONSerialization dataWithJSONObject:footer options:0 error:nil];
-    if (!json) { if (error) *error = AQError(@"診断状態を保存できません。"); return nil; }
+    if (!json) { if (error) *error = AQError(@"无法保存诊断状态。"); return nil; }
     [output appendData:json]; [output appendBytes:"\n" length:1];
     return AQWriteExport(output, error);
 }

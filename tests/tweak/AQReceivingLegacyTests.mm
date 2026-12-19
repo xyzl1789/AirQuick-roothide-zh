@@ -234,7 +234,7 @@ int main(void) { @autoreleasepool {
            @"kind": @"url", @"files": @[], @"textDescription": @"untrusted link title"});
     transfer = incoming[@"legacy-url"]; nativeID = transfer.native.identifier;
     assert(transfer && transfer.isURL && pendingAsk && !transfer.askReady && !transfer.accepted && responses.count == beforeResponses);
-    assert(latestInfo.files.count == 0 && [latestInfo.itemsDescription isEqual:@"リンク"] && !latestInfo.autoAccept && !latestInfo.hideProgress);
+    assert(latestInfo.files.count == 0 && [latestInfo.itemsDescription isEqual:@"链接"] && !latestInfo.autoAccept && !latestInfo.hideProgress);
     assert([updates.lastObject[@"state"] integerValue] == 1 && !updates.lastObject[@"information"][@"Files"] && !updates.lastObject[@"information"][@"Items"] && utiCalls == urlUTICalls);
     AQReceivingTestServerAccept(nativeID, nil); flush();
     assert(transfer.accepted && !transfer.responded && responses.count == beforeResponses);

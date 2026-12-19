@@ -1,113 +1,114 @@
-# AirQuick Diagnostics 0.2.5 — PC不要版
+# AirQuick Diagnostics 0.2.5 — 无需电脑的诊断工具
 
-診断用 deb に、状態を記録する tweak、端末内の収集サービス、ホーム画面の「AirQuick診断」アプリを同梱した。**PC・USB・Python・SSHなしで、記録から共有までiPhone上で操作できる。** AirQuick本体は別途必要で、このパッケージには含めない。
+诊断 deb 包含状态记录 tweak、设备端日志收集服务，以及主屏幕应用 **AirQuick Diagnostics**。**无需电脑、USB、Python 或 SSH，即可在 iPhone 上完成记录与分享。** 仍需另行安装 AirQuick 主软件，本包不包含 AirQuick 本体。
 
-## 使い方
+## 使用方法
 
-1. `com.yyyywaiwai.airquick.diagnostics_<version>_iphoneos-arm64.deb` を Sileo / Zebra / Filza 等からインストールする。対象は **rootless・iOS 15.0以降・arm64 / arm64e**。
-2. ホーム画面の **「AirQuick診断」** を開き、**「診断を開始」→「記録を開始」** を押す。前回の端末内ログは上書きするため、残す場合は先に共有する。
-3. アプリを離れ、純正AirDrop画面で不具合を再現する。Everyone受信でAndroid→iPhone、続いてiPhone→Androidを試し、結果まで待つ。通常の診断状態は15秒ごとに再記録し、起動時と受信同意要求時には軽量な追加観測を行う。
-4. 「AirQuick診断」に戻り、**「停止して共有」** を押す。共有シートから、GitHub の Issue に添付するか **「Save to Files（ファイルに保存）」** を選ぶ。共有するのは **JSONLファイル1本**。
+- 支持 **rootless 与 roothide**，iOS 15.0 或更高版本。rootless 包适用于 arm64 / arm64e；roothide 包仅含 arm64e。包名分别以 `iphoneos-arm64.deb` 和 `iphoneos-arm64e.deb` 结尾。
+1. 从 Sileo、Zebra、Filza 等工具安装与 bootstrap 匹配的 `com.yyyywaiwai.airquick.diagnostics` 软件包。
+2. 打开主屏幕上的 **AirQuick Diagnostics**，点按“开始诊断”→“开始记录”。开始记录会覆盖设备上的旧日志；如需保留，请先分享。
+3. 离开应用，在系统隔空投送界面重现问题。建议在接收范围设为 Everyone 时，先尝试 Android → iPhone，再尝试 iPhone → Android，并等待操作完成。常规诊断状态每 15 秒记录一次；应用启动和接收确认请求到达时会额外进行轻量观察。
+4. 返回应用，点按“停止并分享”。在共享表单中选择 GitHub Issue，或选择“存储到‘文件’”；只分享生成的 **一个 JSONL 文件**。
 
-Android側のログ取得やApple Developer Teamは不要。純正AirDrop画面の見た目・ボタンは変更せず、診断操作は別アプリに置いている。
+不需要获取 Android 侧日志，也不需要 Apple Developer Team。诊断工具不会改动系统隔空投送页面的外观或按钮，诊断操作都在独立应用中完成。
 
-**インストール・更新・削除時には `sharingd` / `AirDrop` を終了して注入状態を反映するため、進行中の共有が中断する。転送していない状態で導入すること。** 端末全体の再起動は行わない。
+安装、更新或删除诊断包时只会注册或停止诊断包自己的日志服务，不会结束 `sharingd`、`AirDrop`、诊断应用或重启设备。更新注入状态需等相关系统进程自然重启；正在进行的分享不会因包脚本被主动中断。
 
-## 記録する内容
+## 记录内容
 
-- 機種識別子、OS / ビルド、実行アーキテクチャ、rootless配置の有無。
-- AirQuick / 診断パッケージの版・導入状態、Core / tweakのロード状態とディスク上ファイルのSHA-256。
-- 必要なクラス・メソッド・引数型・実装元ライブラリ、Combine / Networkシンボルの存在。
-- Everyone設定の型・値の分類・取得成否、実際の共有画面のcontroller / navigationのクラスと共有要求メソッドの型。
-- 既存通知からの候補件数・送受信の処理段階、既存の `AQBLE-DIAG` 数値イベント。
-- iOSのBluetoothログに出る接続結果・エラー値・ready前切断。`4803` / `762` は数値のまま残し、意味を推測で読み替えない。
-- 収集サービスの開始・終了・エラー・種類別件数、各記録のUTC時刻。
+- 设备型号标识、OS 和 build、运行架构，以及是否存在 rootless 布局。
+- AirQuick 与诊断包的版本和安装状态、Core / tweak 的加载状态，以及磁盘文件的 SHA-256。
+- 所需 class、method、参数类型、实现它的 library，以及 Combine / Network 符号是否存在。
+- Everyone 设置的类型、值分类和读取结果；实际共享页面的 controller / navigation 类以及共享请求方法的类型。
+- 现有通知中的候选设备数量、发送和接收所处阶段，以及已有的 `AQBLE-DIAG` 数值事件。
+- iOS Bluetooth 日志中的连接结果、错误码和 ready 前断开。`4803` / `762` 会保留为数字，不会猜测其含义。
+- 日志收集服务的启动、停止、错误、各类型事件数量和每条记录的 UTC 时间。
 
-rootサービスがLoggingSupportのactivity streamを受動的に購読し、保存前にイベント・フィールド・型を許可リストで絞る。**生のシステムログ、端末名、端末UUID、MACアドレス、PIN、ファイル名・本文、任意のエラー文は保存しない。** `session` は診断ごとに新規生成するランダム値で、端末識別子ではない。`localToken`はプロセス内だけの短い連番で、PIDと併せて読む。別プロセス間の同じ番号を結び付けない。
+root 服务被动订阅 LoggingSupport activity stream，并在写盘前按允许列表过滤事件、字段和类型。**不会保存原始系统日志、设备名称、设备 UUID、MAC 地址、PIN、文件名或文件内容，也不会保存任意错误文本。** `session` 是每次诊断随机生成的值，不是设备标识符。`localToken` 是仅在进程内使用的短序号，与 PID 一起阅读；不同进程里的相同序号不会被关联。
 
-private値を表示する端末全体の設定は変更しない。スキャン・広告・接続、転送のaccept / cancelも新たに実行しない。診断tweakの注入先は `sharingd` / `AirDrop` だけで、Bluetooth daemonへの注入は行わない。
+诊断过程不会更改显示 private 值的全局设置，不会新启动扫描、广播、连接，也不会执行传输 accept / cancel。诊断 tweak 只注入 `sharingd` / `AirDrop`，不会注入 Bluetooth daemon。
 
-## 保存と上限
+## 保存位置与上限
 
-- 1回の記録は **最大10分、最大8 MiB**。上限で収集だけを停止し、自動で次の記録は開始しない。
-- 通常は開始ボタンを押すまで待機する。アプリを離れてもrootサービスが記録を続ける。
-- 原本：`/var/mobile/Library/Logs/AirQuickDiagnostics/current.jsonl`
-- 状態：`/var/mobile/Library/Logs/AirQuickDiagnostics/status.json`
-- 原本ディレクトリはroot:mobile / 0750、ファイルはroot:mobile / 0640。書き込みはrootサービスだけが行う。
-- 共有時は停止・flush完了を待ち、同じセッションの固定コピーをアプリの一時領域へ0600で作成する。書き込み中の原本をそのまま渡さない。
-- 共有コピーは共有シートの完了・キャンセル時に削除する。強制終了等があると、一時コピーがアプリの一時領域に残る場合がある。
-- 保存先のリンク・所有者・ファイル種別を検査し、シンボリックリンク等を拒否する。ディスク満杯や読取拒否は正常終了と扱わない。
+- 每次记录最多 **10 分钟或 8 MiB**。达到上限时只会停止当前收集，不会自动开始下一次。
+- 通常服务会等待用户点按开始；离开应用后 root 服务仍会继续记录。
+- 原始日志：`/var/mobile/Library/Logs/AirQuickDiagnostics/current.jsonl`
+- 状态文件：`/var/mobile/Library/Logs/AirQuickDiagnostics/status.json`
+- 原始目录属主为 root:mobile，权限 0750；文件属主为 root:mobile，权限 0640。只有 root 服务写入。
+- 分享前会先停止并等待 flush 完成，再把同一会话的固定副本以 0600 权限写入应用临时目录；不会直接分享仍在写入的原文件。
+- 共享表单完成或取消时会删除副本。若应用被强制结束，副本可能留在应用临时目录。
+- 服务会检查保存位置的链接、属主和文件类型，并拒绝符号链接。磁盘已满或读取被拒绝不算正常完成。
 
-## 取得状態の見方
+## 状态说明
 
-アプリに状態、保存件数、診断 / BLE / Bluetooth / AirQuick別の件数を表示する。件数があるだけでは、送受信成功・UI互換性確認済みを意味しない。
+应用会显示当前状态、已保存事件数，以及诊断 / BLE / Bluetooth / AirQuick 各类事件数。存在事件不代表发送或接收成功，也不代表 UI 兼容性已经验证。
 
-- `streaming`：収集ストリームが開始した状態。診断イベント0件なら純正AirDrop画面を開き、15秒以上待つ。
-- `stream_unavailable`：private API / class / 型を確認できなかった状態。今回のエラー状態をログとして共有できる。
-- `stream_error` / `stream_stopped`：ストリームの異常終了。相手側の問題と即断しない。
-- `no_events` / `stream_not_started`：0件または開始未確認。成功とは表示しない。
-- `time_limit` / `size_limit`：設定した上限に到達した停止。
-- `terminated`：サービス終了等による中断。次の起動時にも既存セッションを保持し、共有できるようにする。
-- `package_status_unreadable` / `sha256=unavailable`：読取権限等を含む。未導入・ファイル不存在と同義ではない。
+- `streaming`：收集流已启动。如果诊断事件数为 0，请打开系统隔空投送界面并等待至少 15 秒。
+- `stream_unavailable`：无法确认 private API / class / 类型。可分享本次采集到的错误状态。
+- `stream_error` / `stream_stopped`：收集流异常结束；不要立即认定是对端故障。
+- `no_events` / `stream_not_started`：没有事件或尚未确认启动，不会标记为成功。
+- `time_limit` / `size_limit`：达到设置的时长或容量上限后停止。
+- `terminated`：服务退出等原因造成中断。下次启动仍保留现有会话，使其可以分享。
+- `package_status_unreadable` / `sha256=unavailable`：可能是读取权限等问题，不等同于未安装或文件不存在。
 
-収集開始・停止の応答が来ない場合、アプリは10秒で待機を終了する。古い状態ファイルが残る場合もあるため、応答不明の原本を収集完了として共有しない。原本が取得できないときやセッションが違うときは、理由を付けた状態のみのレポートになる場合がある。
+若开始或停止操作没有收到响应，应用最多等待 10 秒。设备上可能仍有旧状态文件，因此不会把状态不明的原文件当作已完成日志分享。无法读取原文件或会话不匹配时，可能只生成带原因说明的状态报告。
 
-異常終了から復元した件数は、直近の状態保存時点（通常最大約2秒前）の値。ログ末尾に残った実際の行数とは一致しない場合がある。
+异常退出后恢复的事件数来自最近一次状态保存（通常最多比退出时间早约 2 秒），可能与日志尾部的实际行数不同。
 
-## 削除と復元
+## 移除与恢复
 
-Sileo / Zebraで **AirQuick Diagnostics** (`com.yyyywaiwai.airquick.diagnostics`) だけを削除する。専用収集サービスと診断アプリを停止・登録解除し、診断tweakを対象プロセスから外す。AirQuick本体・受信設定・受信済みファイルは変更しない。
+在 Sileo / Zebra 中仅移除 **AirQuick Diagnostics**（`com.yyyywaiwai.airquick.diagnostics`）。卸载会停止并取消注册专用日志服务和诊断应用，并使诊断 tweak 不再注入目标进程；不会改动 AirQuick 主软件、隔空投送接收设置或已接收文件。
 
-調査結果を失わないよう、原本のログディレクトリは削除時も保持する。不要な場合は端末内のFilza等で `/var/mobile/Library/Logs/AirQuickDiagnostics` だけを削除する。「ファイルに保存」や共有先へ渡したコピーは、保存先で別途削除する。
+为避免丢失调查数据，卸载时会保留原始日志目录。如确认不再需要，可在设备上的 Filza 等工具中仅删除 `/var/mobile/Library/Logs/AirQuickDiagnostics`。通过“存储到‘文件’”保存或分享出去的副本，需要在其保存位置另行删除。
 
-## 実装根拠と制約
+## 实现依据与限制
 
-- Activity streamの関数宣言は [LLDB ActivityStreamSPI.h](https://github.com/llvm-mirror/lldb/blob/master/tools/debugserver/source/MacOSX/DarwinLog/ActivityStreamSPI.h) を参照。entryの構造体レイアウトは直接読まず、OS自身の `OSActivityEvent` factoryを使う。
-- LoggingSupportのwrapper利用は [Antoineの実装](https://github.com/NSAntoine/Antoine/tree/main/Antoine/Backend) を参照。private API / entitlementに依存するため、class・selectorの型・symbolを起動時検査する。参照ライセンスはdeb内のdocディレクトリに同梱。
-- 記録はiOS側のみ。ログが抑制・非公開化された内容や、Android側の切断理由までは補わない。
-- rootful用debは含めない。iOS 15.0以降をビルド対象とすることと、各OSで実機検証したことは別。
-- 通信を変更しない診断でも、ログ処理・状態取得の負荷は増える。調査後は削除する。
+- Activity stream 函数声明参考 [LLDB ActivityStreamSPI.h](https://github.com/llvm-mirror/lldb/blob/master/tools/debugserver/source/MacOSX/DarwinLog/ActivityStreamSPI.h)。不会直接读取 entry 结构体布局，而是使用系统提供的 `OSActivityEvent` factory。
+- LoggingSupport wrapper 参考 [Antoine 的实现](https://github.com/NSAntoine/Antoine/tree/main/Antoine/Backend)。由于依赖 private API / entitlement，启动时会检查 class、selector 类型和 symbol。相关许可随 deb 的 doc 目录提供。
+- 只记录 iOS 侧信息，不会补全被系统抑制或隐藏的日志，也无法获得 Android 侧断开原因。
+- 不包含 rootful deb。rootless 目标为 arm64 / arm64e，roothide 目标为 arm64e；列出 iOS 15.0 及更高版本不代表每个系统版本都已实机验证。
+- 即使诊断功能不改变传输行为，日志处理和状态读取仍会增加系统负载；调查结束后建议移除。
 
-## ビルドとテスト
+## 构建与检查
 
 ```sh
 tests/diagnostics/test.sh
 scripts/build-diagnostics.sh
 ```
 
-ホストfixtureでは、許可リスト・機微情報除去、設定・パッケージ解析、SHA-256、所有者・リンク拒否、書込失敗と上限、statusの原子的更新、共有セッション照合と部分行の処理を確認する。USB用の旧PC収集スクリプトも任意で残すが、0.2.1の記録・共有には使わない。
+host fixture 检查允许列表和敏感信息删除、设置和软件包解析、SHA-256、属主与链接拒绝、写入失败和容量上限、status 原子更新、共享会话匹配及不完整行处理。旧的 USB 采集脚本仍可选用，但不参与 0.2.1 起的设备端记录和分享流程。
 
-0.2.0では報告者のiPhone 8 / iOS 16.7.9でログ取得・共有の記録を得た。0.2.1の追加診断については、検証記録に確認したOSと範囲を残す。iPhone 8 / iOS 16.7.9での0.2.1実機動作は未検証。
+0.2.0 曾收到报告者在 iPhone 8 / iOS 16.7.9 上完成日志读取与分享的记录。0.2.1 新增诊断的验证范围以验证记录为准；0.2.1 在 iPhone 8 / iOS 16.7.9 上的实机运行尚未验证。
 
-## 変更履歴
+## 诊断版本记录
 
-### 0.2.5の追加診断
+### 0.2.5
 
-AirQuick 0.1.13の探索・広告開始結果を`discovery result`／`advertising result`として保存する。`ok`は成功1・失敗0、`code`は数値のエラーコード。探索開始失敗と「探索は開始したが候補0件」を切り分けるための情報で、端末名・PIN・任意のエラー文は記録しない。
+保存 AirQuick 0.1.13 的发现和广播启动结果，字段为 `discovery result` / `advertising result`。`ok` 用 1 表示成功、0 表示失败；`code` 是数值错误码。借此区分“发现启动失败”和“发现已启动但没有候选设备”。不会记录设备名、PIN 或任意错误文本。
 
-### 0.2.4の追加診断
+### 0.2.4
 
-転送通知の進捗を`progressPermille`として保存する。値は0〜1000の整数で、850は85%、1000は100%を表す。記録時刻と進捗を照合し、終盤の表示が止まっている間に進捗通知がどう変化したか調べられる。これはAirQuickが通知した進捗であり、実測速度や相手側の保存完了を証明する値ではない。PIN・端末名・ファイル名は追加で保存しない。
+将传输通知中的进度保存为 `progressPermille`：取值为 0 到 1000 的整数，例如 850 表示 85%，1000 表示 100%。可对照记录时间与进度，检查后段进度停滞时通知如何变化。该字段只表示 AirQuick 收到的进度，不代表实测速度或对端已完成保存；不会因此额外保存 PIN、设备名或文件名。
 
-### 0.2.3の追加診断
+### 0.2.3
 
-- AirQuick 0.1.9の通常受信delegateへのhook導入状態を `fallbackInstalled` で保存する。通常delegateのクラス・受諾／取消メソッドもruntime snapshotへ追加した。
-- `receive queue-entry` に、ユーザー承認の反映（`accepted`）、保存先準備の完了（`askReady`）、通信への応答済み（`responded`）、保存先の有無（`destinationPresent`）を数値で保存する。転送失敗時にも、どの承認条件が残っていたかを確認できる。
+- 通过 `fallbackInstalled` 记录 AirQuick 0.1.9 对常规接收 delegate 的 hook 是否安装，并把常规 delegate 的 class、接受和取消方法加入 runtime snapshot。
+- `receive queue-entry` 用数值记录用户接受状态 `accepted`、保存位置是否就绪 `askReady`、是否已回复通信层 `responded`，以及保存位置是否存在 `destinationPresent`。传输失败时也可以据此确认哪些确认条件尚未满足。
 
-### 0.2.2で追加した診断
+### 0.2.2
 
-- LAN受信の終了理由とフレーム解析の失敗段階を、固定カテゴリだけ保存する。以前の診断で捨てていた情報であり、過去のログには補完されない。
-- AirQuick 0.1.8以降では、P2Pの段階変更を `p2p phase`、失敗位置を `p2p failure` として保存する。`phase` は -1=セッション生成前、0=暗号化確認、1=鍵確認結果、2=共有内容待ち、3=受信承認待ち、4=保存許可の登録、5=データ受信・保存、6=相手の終了待ち、7=完了、8=失敗。`site` はそのビルドの `AQP2PTransport.swift` の呼び出し元行番号で、別版のソース行とは比較しない。
-- 端末名・PIN・ファイル名・保存先・任意のエラー文は引き続き保存しない。再現操作の前に記録を開始すると、承認前後の段階も確認できる。
+- 只保存固定类别的局域网接收结束原因和帧解析失败阶段。这些信息在先前版本的诊断中被丢弃，旧日志不会补上。
+- 从 AirQuick 0.1.8 起，以 `p2p phase` 记录 P2P 阶段变化，以 `p2p failure` 记录失败位置。`phase` 含义：-1=建立会话前，0=加密确认，1=密钥确认结果，2=等待共享内容，3=等待接收确认，4=登记保存许可，5=接收并保存数据，6=等待对端结束，7=完成，8=失败。`site` 是对应构建中 `AQP2PTransport.swift` 的调用方行号，不应与其他版本的源代码行号比较。
+- 仍不保存设备名、PIN、文件名、保存位置或任意错误文本。重现问题之前启动记录，可以检查确认前后的阶段。
 
-### 0.2.1で追加した診断
+### 0.2.1
 
-- 数値0/1として出力された存在判定もJSONのtrue/falseへ正規化し、`present` / `loaded` / `bridgePresent`等が保存時に消える不具合を修正した。旧ログで失われた値を復元するものではない。
-- 起動時に軽量なruntime観測を非同期で開始する。ファイルのハッシュ計算・設定取得は後に回し、短命のAirDropプロセスでもクラス・メソッド・symbolを残しやすくした。
-- `capability`として、UIKit lifecycle、Combine symbol、必須Network symbols、controller送信、legacy browser、受信APIの各条件を記録する。個々のsymbol・メソッドの型も併記する。
-- ClassroomKit / ClassKit / Sharing / Network / Combine / UIKitCoreの既ロード状態も保存し、クラスが見つからない場合に候補frameworkの未ロードかどうかを区別する。任意の画像一覧やパスは保存せず、frameworkのロード操作も行わない。
-- `phase`は `initial` / `periodic` / `consent`。受信同意通知が来た際も、1秒の通常スナップショット抑止とは別にruntime状態を再観測する。キュー実行時点の情報であり、通知の瞬間と原子的に一致するものではない。
-- 既存ログから、同意時のclass / metadata判定、native UI生成、manager / queueの有無、completionの成否、受信UIからのaccept / cancel callbackを数値・固定ラベルだけ保存する。
-- 既存通知の同一転送をプロセス内の `t1` / `t2`等の `localToken`で対応付ける。元IDはログへ保存しない。対応表は最大128件、600秒以上更新されていない項目を次のイベント時に除去し、終端後に同じIDで新しく開始した場合は別トークンにする。容量超過等でトークンがない行は対応関係不明として扱う。
+- 将以数值 0 / 1 输出的存在性判断规范化为 JSON true / false，修复 `present` / `loaded` / `bridgePresent` 等字段保存时消失的问题；无法恢复旧日志已丢失的数据。
+- 启动时异步进行轻量 runtime 观察，把文件哈希和设置读取延后，便于在短命的 AirDrop 进程退出前记录 class、method 和 symbol。
+- 通过 `capability` 记录 UIKit lifecycle、Combine symbol、必要 Network symbols、controller 发送、legacy browser 和接收 API 条件，并附上具体 symbol / method 类型。
+- 记录 ClassroomKit / ClassKit / Sharing / Network / Combine / UIKitCore 是否已加载，以便区分目标 class 不存在与候选 framework 尚未加载。不会保存任意镜像列表或路径，也不会主动加载 framework。
+- `phase` 可为 `initial` / `periodic` / `consent`。收到接收确认通知时，即使普通 snapshot 的 1 秒抑制期尚未结束，也会重新检查 runtime 状态。数据反映队列执行时的状态，不保证与通知瞬间原子一致。
+- 从已有日志中以数字和固定标签记录确认时的 class / metadata 判断、native UI 创建、manager / queue 是否存在、completion 结果，以及接收 UI 的 accept / cancel callback。
+- 使用进程内 `t1` / `t2` 等 `localToken` 关联同一传输的现有通知，不保存原始 ID。对应表最多 128 项；下一条事件到达时会清理超过 600 秒未更新的项。传输结束后若同一 ID 重新开始，会分配新 token。没有 token 的行（例如容量超限）应视为无法关联。
 
-**capabilityは観測時点の静的な利用条件であり、実際のhook成功・初期化の戻り分岐を示すものではない。** 全条件が利用可能でも、未実行のendpoint往復テストやhookのoriginal取得で失敗する可能性は残る。診断ではこれらを新しく実行せず、ClassKit等のframeworkを追加ロードしない。
+**`capability` 只表示观察时刻的静态条件，不表示 hook 已成功或初始化实际走过哪个分支。** 条件全部满足时，尚未运行的 endpoint 往返测试或获取 hook original 仍可能失败。诊断不会主动运行这些流程，也不会额外加载 ClassKit 等 framework。

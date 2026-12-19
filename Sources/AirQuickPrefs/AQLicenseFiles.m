@@ -26,12 +26,12 @@ static const off_t AQLicenseMaximumTextSize = 1024 * 1024;
 }
 
 + (NSString *)titleForFileName:(NSString *)fileName {
-    if ([fileName isEqualToString:@"LICENSE"]) return @"AirQuick (AGPL-3.0-only)";
+    if ([fileName isEqualToString:@"LICENSE"]) return @"AirQuick（AGPL-3.0-only）";
     static NSString *const rules[][2] = {
         {@"-UNLICENSE", @""},
         {@"-LICENSE", @""},
-        {@"-NOTICE", @" (NOTICE)"},
-        {@"-source.txt", @" (source)"},
+        {@"-NOTICE", @"（声明）"},
+        {@"-source.txt", @"（源代码）"},
     };
     for (size_t index = 0; index < sizeof(rules) / sizeof(rules[0]); index++) {
         NSString *suffix = rules[index][0];

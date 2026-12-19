@@ -232,7 +232,7 @@ Sileo か Zebra にリポジトリ `https://repo.yyyywaiwai.com/` を追加し�
 - rootless: `com.yyyywaiwai.airquick_<version>_iphoneos-arm64.deb`
 - RootHide: `com.yyyywaiwai.airquick_<version>_iphoneos-arm64e.deb`
 
-インストール・更新時には `sharingd` と `AirDrop` を終了して新版を読み込みます。respring や再起動は不要です。**進行中の共有は中断するため、転送していない状態で導入してください。**
+インストール・更新時は AirQuick 専用の Wi-Fi helper デーモンだけを再登録し、`sharingd` / `AirDrop` や端末全体は終了・再起動しません。tweak の更新は関連するシステムプロセスが自然に次回起動した時点で反映されます。転送中の共有はスクリプトから中断されません。
 
 iOS 15 のみ、インストール時に AirDrop 拡張の Bluetooth 権限レコードが存在しない場合だけ追加します。既存の権限設定は上書きせず、このパッケージが追加したレコードは内容が変わっていなければ削除時・ダウングレード時に取り消します。
 
@@ -248,7 +248,7 @@ iOS 15 のみ、インストール時に AirDrop 拡張の Bluetooth 権限レ�
 
 ## 設定
 
-「設定」→「AirQuick」から変更できます。設定ページは iOS の言語に合わせて、英語、日本語、簡体字中国語のいずれかで表示されます。
+「設定」→「AirQuick」から変更できます。設定ページは常に簡体字中国語で表示されます。
 
 - 「10分間の制限を解除」（Disable 10min restrictions、既定は OFF）: ON の間、AirDrop の「すべての人」は 10 分後に自動解除されません。このスイッチだけでは「すべての人」には変更されず、「受信しない」「連絡先のみ」への手動の切り替えはそのまま反映します。OFF に戻すと、元の選択時刻を基準に純正の期限監視を再開します。**ON の間は、手動で公開範囲を変えるまで近くの端末から発見され続けます。**
 - 「Quick Share のデバイス名」（Quick Share device name）: Quick Share で使う名前を設定します。純正 AirDrop とシステムの端末名は変更しません。制御文字を除く UTF-8 で 100 バイトまでです。空欄または無効な名前の場合はシステムの端末名を使います。変更は転送がないときに反映されます。
@@ -265,7 +265,7 @@ iOS 15 のみ、インストール時に AirDrop 拡張の Bluetooth 権限レ�
 
 ## 不具合の報告
 
-別パッケージの **AirQuick Diagnostics**（`com.yyyywaiwai.airquick.diagnostics`、同じ [Releases](https://github.com/yyyywaiwai/AirQuickTweak/releases) にある rootless deb）をインストールします。
+別パッケージの **AirQuick Diagnostics**（`com.yyyywaiwai.airquick.diagnostics`、同じ [Releases](https://github.com/yyyywaiwai/AirQuickTweak/releases) にある rootless 版または RootHide 版）をインストールします。
 
 1. ホーム画面の **「AirQuick診断」** を開き、記録を開始します。
 2. 純正 AirDrop 画面で不具合を再現します。

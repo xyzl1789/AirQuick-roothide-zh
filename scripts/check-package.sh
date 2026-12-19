@@ -43,6 +43,7 @@ required=(
 )
 if [[ $legacy == 0 ]]; then
   required+=(
+    Library/Frameworks/AirQuickCore.framework/zh-Hans.lproj/AirQuickCore.strings
     "$doc/LICENSE"
     "$doc/GoogleNearby-LICENSE"
     "$doc/GoogleProtobuf-LICENSE"
@@ -112,6 +113,10 @@ read_entry() {
   member=$(awk -v file="$prefix$1" '$NF == file || $NF == "./" file {print $NF}' <<< "$contents")
   tar -xOf "$tmp/data.tar" "$member" > "$plist"
 }
+if [[ $legacy == 0 ]]; then
+  read_entry Library/Frameworks/AirQuickCore.framework/zh-Hans.lproj/AirQuickCore.strings
+  python3 "$(dirname "$0")/prepare-core-localization.py" --verify-strings "$plist"
+fi
 if [[ $architecture == iphoneos-arm64e ]]; then
   dpkg-deb -e "$package" "$tmp/control"
   for script in postinst prerm; do
@@ -185,7 +190,7 @@ fi
 for file in "${dual_arch_binaries[@]}"; do
   read_entry "$file"
   archs=(arm64e)
-  [[ $legacy == 1 ]] || archs+=(arm64)
+  [[ $architecture == iphoneos-arm64e ]] || archs+=(arm64)
   for arch in "${archs[@]}"; do
     xcrun lipo -verify_arch "$arch" "$plist" || { echo "Missing $arch: $file" >&2; exit 1; }
     if [[ $legacy == 0 && ( $file == "$tweak.dylib" || $file == "$core" ) ]]; then
@@ -200,6 +205,8 @@ done
 if [[ $package_id == com.yyyywaiwai.airquick ]] && dpkg --compare-versions "$version" ge 0.1.15; then
   file=usr/libexec/AirQuickBLEPermission
   read_entry "$file"
-  xcrun lipo -verify_arch arm64 "$plist" || { echo "Missing arm64: $file" >&2; exit 1; }
+  helper_arch=arm64
+  if [[ $architecture == iphoneos-arm64e ]]; then helper_arch=arm64e; fi
+  xcrun lipo -verify_arch "$helper_arch" "$plist" || { echo "Missing $helper_arch: $file" >&2; exit 1; }
 fi
 printf '%s\n' "$contents"

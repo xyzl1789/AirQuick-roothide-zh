@@ -1,11 +1,7 @@
 #pragma once
 
-// Only for package-owned files. iOS paths (e.g. /var/mobile) stay unchanged.
-#ifdef THEOS_PACKAGE_SCHEME_ROOTHIDE
-#include <roothide.h>
-#define AQPackagePath(literal) jbroot(literal)
-#elif defined(__OBJC__)
-#define AQPackagePath(literal) @"/var/jb" literal
-#else
-#define AQPackagePath(literal) "/var/jb" literal
+// Use only for files owned by the bootstrap. System paths such as /var/mobile stay unchanged.
+#ifdef __OBJC__
+#import "ApelinBootstrap.h"
+#define AQPackagePath(literal) ApelinBootstrapPath(literal)
 #endif

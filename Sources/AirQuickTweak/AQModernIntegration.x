@@ -83,9 +83,9 @@ static BOOL AQModernWatching;
 static BOOL AQRender(id picker, NSUUID *uuid, AQModernDecorationState state, double progress, NSString *failure, NSString *debug) {
     if (AQModernRenderDecoration(picker, uuid, state, progress, failure, debug)) return YES;
     // shortcut: retain status text on unverified native UI ABIs until their adapters are validated.
-    NSString *label = state == AQModernDecorationPreparing ? @"準備中" : state == AQModernDecorationWaiting ? @"確認待ち" :
-        state == AQModernDecorationSending ? [NSString stringWithFormat:@"送信中 %.0f%%", fmax(0, fmin(1, progress)) * 100] :
-        state == AQModernDecorationSent ? @"送信済み" : state == AQModernDecorationCancelled ? @"キャンセル済み" : @"転送失敗";
+    NSString *label = state == AQModernDecorationPreparing ? @"准备中" : state == AQModernDecorationWaiting ? @"等待确认" :
+        state == AQModernDecorationSending ? [NSString stringWithFormat:@"正在发送 %.0f%%", fmax(0, fmin(1, progress)) * 100] :
+        state == AQModernDecorationSent ? @"已发送" : state == AQModernDecorationCancelled ? @"已取消" : @"传输失败";
     return AQModernDiscoverySetStatus(uuid, label);
 }
 
@@ -165,7 +165,7 @@ static void AQModernStartProviders(AQModernTransfer *transfer, NSArray<NSItemPro
         BOOL validText = [text isKindOfClass:NSString.class] && text.length > 0 && urls == nil;
         NSString *available = nil;
         if (error || !(validURLs || validText) || !AQModernLookupUUID(ready.uuid, &available) || ![available isEqual:ready.device]) {
-            AQModernEnd(ready, AQModernDecorationFailed, @"共有項目の読み込みに失敗しました", NO);
+            AQModernEnd(ready, AQModernDecorationFailed, @"共享内容读取失败", NO);
             return;
         }
         ready.started = YES;
@@ -193,14 +193,14 @@ static void AQModernRequestProviders(AQModernSession *session, id controller) {
         for (AQModernTransfer *waiting in [live.transfers.allValues copy]) {
             if (waiting.loader || waiting.started) continue;
             if (providers.count) AQModernStartProviders(waiting, providers);
-            else AQModernEnd(waiting, AQModernDecorationFailed, failure ?: @"共有項目の取得に失敗しました", NO);
+            else AQModernEnd(waiting, AQModernDecorationFailed, failure ?: @"无法获取共享内容", NO);
         }
     };
     if (!AQModernRequestItemData(controller, ^(id itemData) { finish(itemData, nil); })) {
-        finish(nil, @"共有項目の要求に失敗しました"); return;
+        finish(nil, @"无法请求共享内容"); return;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        finish(nil, @"共有項目の取得がタイムアウトしました");
+        finish(nil, @"获取共享内容超时");
     });
 }
 
@@ -215,20 +215,20 @@ static void AQModernSelect(NSUUID *uuid, NSString *device, id controller) {
     if (active) { AQModernEnd(active, AQModernDecorationCancelled, nil, YES); return; }
     NSString *currentDevice = nil;
     if (!device || !AQModernLookupUUID(uuid, &currentDevice) || ![device isEqual:currentDevice]) {
-        AQRender(session.picker, uuid, AQModernDecorationFailed, 0, @"相手機器が見つかりません", nil);
+        AQRender(session.picker, uuid, AQModernDecorationFailed, 0, @"未找到对方设备", nil);
         return;
     }
     AQModernTransfer *transfer = [AQModernTransfer new];
     transfer.session = session; transfer.uuid = uuid; transfer.device = device;
     transfer.identifier = NSUUID.UUID.UUIDString; transfer.generation = session.generation;
     if (!AQModernDiscoveryReserve(device, uuid, transfer.identifier)) {
-        AQRender(session.picker, uuid, AQModernDecorationFailed, 0, @"相手機器は別の転送で使用中です", nil);
+        AQRender(session.picker, uuid, AQModernDecorationFailed, 0, @"对方设备正在进行其他传输", nil);
         return;
     }
     session.transfers[uuid] = transfer; AQModernTransfers[transfer.identifier] = transfer;
     AQModernWatchDetached();
     if (!AQRender(session.picker, uuid, AQModernDecorationPreparing, 0, nil, nil)) {
-        AQModernEnd(transfer, AQModernDecorationFailed, @"共有画面の準備に失敗しました", NO);
+        AQModernEnd(transfer, AQModernDecorationFailed, @"共享界面准备失败", NO);
         return;
     }
     if (session.providers.count) AQModernStartProviders(transfer, session.providers);
@@ -246,19 +246,19 @@ static void AQModernTransferEvent(NSDictionary *event) {
     if ([state isEqual:@"waiting"]) {
         NSString *pin = event[@"pin"];
         if (![pin isKindOfClass:NSString.class] || pin.length != 4) {
-            AQModernEnd(transfer, AQModernDecorationFailed, @"確認コードの取得に失敗しました", YES); return;
+            AQModernEnd(transfer, AQModernDecorationFailed, @"获取验证码失败", YES); return;
         }
         if (!AQRender(transfer.session.picker, transfer.uuid, AQModernDecorationWaiting, 0, nil, nil) ||
             !AQModernDiscoverySetPIN(transfer.device, transfer.identifier, pin))
-            AQModernEnd(transfer, AQModernDecorationFailed, @"確認コードの表示に失敗しました", YES);
+            AQModernEnd(transfer, AQModernDecorationFailed, @"无法显示验证码", YES);
     } else if ([state isEqual:@"sending"]) {
         id value = event[@"progress"];
         double progress = [value isKindOfClass:NSNumber.class] ? [value doubleValue] : 0;
         if (!isfinite(progress) || !AQRender(transfer.session.picker, transfer.uuid, AQModernDecorationSending, fmax(0, fmin(1, progress)), nil, nil))
-            AQModernEnd(transfer, AQModernDecorationFailed, @"進捗表示の更新に失敗しました", YES);
+            AQModernEnd(transfer, AQModernDecorationFailed, @"无法更新传输进度", YES);
     } else if ([state isEqual:@"finished"]) AQModernEnd(transfer, AQModernDecorationSent, nil, NO);
     else if ([state isEqual:@"failed"]) {
-        AQModernEnd(transfer, AQModernDecorationFailed, @"転送に失敗しました", NO);
+        AQModernEnd(transfer, AQModernDecorationFailed, @"传输失败", NO);
     }
     else if ([state isEqual:@"cancelled"]) AQModernEnd(transfer, AQModernDecorationCancelled, nil, NO);
 }

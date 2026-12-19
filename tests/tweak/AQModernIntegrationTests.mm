@@ -37,9 +37,9 @@ BOOL AQInstallSubjectSelection(BOOL (^handler)(NSUUID *uuid)) { gateInstalls++; 
 BOOL AQModernDiscoverySetStatus(NSUUID *uuid, NSString *status) {
     if (!decorationAllowed) return NO;
     portableStatuses[uuid] = status;
-    AQModernDecorationState state = [status isEqual:@"準備中"] ? AQModernDecorationPreparing : [status isEqual:@"確認待ち"] ? AQModernDecorationWaiting :
-        [status hasPrefix:@"送信中"] ? AQModernDecorationSending : [status isEqual:@"送信済み"] ? AQModernDecorationSent :
-        [status isEqual:@"キャンセル済み"] ? AQModernDecorationCancelled : AQModernDecorationFailed;
+    AQModernDecorationState state = [status isEqual:@"准备中"] ? AQModernDecorationPreparing : [status isEqual:@"等待确认"] ? AQModernDecorationWaiting :
+        [status hasPrefix:@"正在发送"] ? AQModernDecorationSending : [status isEqual:@"已发送"] ? AQModernDecorationSent :
+        [status isEqual:@"已取消"] ? AQModernDecorationCancelled : AQModernDecorationFailed;
     [states addObject:@(state)]; return YES;
 }
 
@@ -318,14 +318,14 @@ int main(void) { @autoreleasepool {
     NSCAssert(readyFlag && cachedNavigation == portableNav && cacheBegins == 1, @"viewDidAppear enables selection without resetting the early cache");
     devices[uuid] = @"one"; [owners removeAllObjects]; oldRequests = requests;
     AQPortableRoute([NSUUID UUID]); NSCAssert(requests == oldRequests, @"native UUID is untouched");
-    AQPortableRoute(uuid); NSCAssert(requests == oldRequests + 1 && [portableStatuses[uuid] isEqual:@"準備中"], @"portable selection prepares shared items");
+    AQPortableRoute(uuid); NSCAssert(requests == oldRequests + 1 && [portableStatuses[uuid] isEqual:@"准备中"], @"portable selection prepares shared items");
     satisfyRequest(); satisfyProvider();
     NSCAssert(owners[@"one"] && [lastURLs count] == 1, @"portable request reaches file sender");
     NSString *portableTransfer = lastID;
     event(portableTransfer, @"sending", @0.25);
-    NSCAssert([portableStatuses[uuid] isEqual:@"送信中 25%"], @"progress uses native candidate label");
+    NSCAssert([portableStatuses[uuid] isEqual:@"正在发送 25%"], @"progress uses native candidate label");
     event(portableTransfer, @"finished", nil);
-    NSCAssert([portableStatuses[uuid] isEqual:@"送信済み"], @"completion uses native candidate label");
+    NSCAssert([portableStatuses[uuid] isEqual:@"已发送"], @"completion uses native candidate label");
     flush(3.1); NSCAssert(!owners[@"one"], @"terminal reservation released");
     // A transport failure after partial progress must release the slot without reopening the sheet.
     AQModernSelect(uuid, @"one", portable); satisfyProvider();

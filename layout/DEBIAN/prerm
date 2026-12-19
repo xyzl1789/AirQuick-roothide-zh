@@ -10,12 +10,9 @@ esac
 if [ "$revoke" = 1 ]; then
     case "$(uname -r)" in
         21.*)
-            ble_helper=/var/jb/usr/libexec/AirQuickBLEPermission
+            ble_helper="@PREFIX@/usr/libexec/AirQuickBLEPermission"
             if [ -x "$ble_helper" ]; then
-                result=$("$ble_helper" revoke)
-                if [ "$result" = revoked ]; then
-                    /var/jb/usr/bin/killall -TERM tccd AirDrop >/dev/null 2>&1 || true
-                fi
+                "$ble_helper" revoke >/dev/null
             fi
             ;;
     esac

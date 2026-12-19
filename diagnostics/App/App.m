@@ -30,13 +30,13 @@
     self.view.backgroundColor = UIColor.systemBackgroundColor;
     UILabel *help = [UILabel new]; help.numberOfLines = 0;
     help.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-    help.text = @"1. 診断を開始\n2. このアプリを離れ、純正AirDropで不具合を再現\n3. 戻って「停止して共有」\n\nPC・SSHは不要です。最大10分・8 MiB。AirQuick本体の設定や送受信処理は変更しません。";
+    help.text = @"1. 开始诊断\n2. 离开此应用，在系统隔空投送中重现问题\n3. 返回并点按“停止并分享”\n\n无需电脑或 SSH。每次最多 10 分钟、8 MiB。不会更改 AirQuick 设置或传输行为。";
     self.statusView = [UITextView new];
     self.statusView.editable = NO;
     self.statusView.font = [UIFont monospacedSystemFontOfSize:14 weight:UIFontWeightRegular];
-    self.statusView.accessibilityLabel = @"診断の状態";
-    self.startButton = [self button:@"診断を開始" action:@selector(start)];
-    self.shareButton = [self button:@"停止して共有" action:@selector(stopAndShare)];
+    self.statusView.accessibilityLabel = @"诊断状态";
+    self.startButton = [self button:@"开始诊断" action:@selector(start)];
+    self.shareButton = [self button:@"停止并分享" action:@selector(stopAndShare)];
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[help, self.startButton, self.shareButton, self.statusView]];
     stack.axis = UILayoutConstraintAxisVertical; stack.spacing = 12;
     stack.translatesAutoresizingMaskIntoConstraints = NO; [self.view addSubview:stack];
@@ -46,15 +46,15 @@
     [self refresh];
 }
 - (void)showError:(NSString *)message {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"診断ログ" message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"诊断日志" message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"确定" style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 - (void)start {
     if (self.waiting || self.exporting) return;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"診断を開始" message:@"前回の端末内ログを上書きします。残す場合は先に共有してください。開始後、純正AirDrop画面で送受信を再現してください。" preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"キャンセル" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"記録を開始" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"开始诊断" message:@"开始后会覆盖设备上的上一次日志。如需保留，请先分享旧日志。开始记录后，请在系统隔空投送中重现发送或接收问题。" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"开始记录" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
         self.previousSession = AQReadDiagnosticStatus()[@"session"];
         self.starting = YES; self.waiting = YES;
         self.deadline = NSProcessInfo.processInfo.systemUptime + 10;
@@ -73,19 +73,21 @@
 - (void)refresh {
     NSDictionary *status = AQReadDiagnosticStatus();
     NSString *state = status[@"state"], *reason = status[@"reason"];
-    NSString *label = @{@"idle": @"待機中", @"running": @"記録中", @"stopped": @"停止済み", @"error": @"取得エラー"}[state ?: @""] ?: @"診断サービスに接続していません";
-    self.statusView.text = [NSString stringWithFormat:@"%@\n理由: %@\n保存イベント: %@\n診断: %@ / BLE: %@\nBluetooth: %@ / AirQuick: %@\nサイズ: %@ bytes\n\n%@", label, reason ?: @"status_unavailable", status[@"eventsSaved"] ?: @0, status[@"diagnostic"] ?: @0, status[@"ble"] ?: @0, status[@"bluetooth"] ?: @0, status[@"airquick"] ?: @0, status[@"bytes"] ?: @0,
-        [status[@"diagnostic"] unsignedIntegerValue] ? @"取得件数は動作成功を意味しません。再現操作の後に共有してください。" : @"診断イベントがまだありません。純正AirDrop画面を開いて15秒以上待ってください。サービス未接続の場合はパッケージを再導入してください。"];
+    NSString *label = @{@"idle": @"等待开始", @"running": @"正在记录", @"stopped": @"已停止", @"error": @"读取错误"}[state ?: @""] ?: @"未连接诊断服务";
+    NSDictionary *reasonLabels = @{@"idle": @"空闲", @"starting": @"正在启动", @"streaming": @"正在采集", @"requested": @"已收到请求", @"time_limit": @"达到时长上限", @"size_limit": @"达到容量上限", @"directory_error": @"日志目录异常", @"status_error": @"状态读写失败", @"log_open_error": @"无法打开日志", @"stream_unavailable": @"采集流不可用", @"stream_error": @"采集流错误", @"stream_create_error": @"无法创建采集流", @"stream_not_started": @"采集流尚未启动", @"stream_stopped": @"采集流已停止", @"event_error": @"事件处理错误", @"encode_error": @"事件编码错误", @"queue_overflow": @"事件队列溢出", @"io_error": @"存储读写错误", @"no_events": @"尚无诊断事件", @"terminated": @"采集服务已退出"};
+    NSString *reasonLabel = reasonLabels[reason] ?: @"状态暂不可用";
+    self.statusView.text = [NSString stringWithFormat:@"%@\n原因：%@\n已保存事件：%@\n诊断事件：%@ / BLE：%@\n蓝牙：%@ / AirQuick：%@\n文件大小：%@ 字节\n\n%@", label, reasonLabel, status[@"eventsSaved"] ?: @0, status[@"diagnostic"] ?: @0, status[@"ble"] ?: @0, status[@"bluetooth"] ?: @0, status[@"airquick"] ?: @0, status[@"bytes"] ?: @0,
+        [status[@"diagnostic"] unsignedIntegerValue] ? @"事件数量不代表功能运行成功。重现问题后再分享日志。" : @"尚无诊断事件。请打开系统隔空投送界面并等待至少 15 秒。若未连接诊断服务，请重新安装诊断包。" ];
     if (self.waiting) {
         if (NSProcessInfo.processInfo.systemUptime >= self.deadline) {
             self.waiting = NO;
-            [self showError:@"サービスの応答を確認できませんでした。パッケージの導入状態を確認してください。未完了の原本は共有していません。"];
+            [self showError:@"未收到诊断服务响应。请检查软件包是否已安装；未完成的日志不会分享。"];
         } else if (self.starting) {
             if (status && ![status[@"session"] isEqual:self.previousSession] && ![state isEqual:@"idle"]) self.waiting = NO;
         } else if ([state isEqual:@"stopped"] || [state isEqual:@"error"]) {
             self.waiting = NO; [self exportReport];
         } else if ([state isEqual:@"idle"]) {
-            self.waiting = NO; [self showError:@"先に「診断を開始」を押してください。"];
+            self.waiting = NO; [self showError:@"请先点按“开始诊断”。"];
         }
     }
     self.startButton.enabled = !self.waiting && !self.exporting && ![state isEqual:@"running"];
@@ -98,7 +100,7 @@
         NSError *error = nil;
         NSURL *url = AQExportDiagnosticReport(&error);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!url) { self.exporting = NO; [self showError:@"共有用ログの作成に失敗しました。空き容量と診断サービスの状態を確認してください。ユーザーの他のファイルは変更していません。"]; return; }
+            if (!url) { self.exporting = NO; [self showError:@"无法生成待分享的日志。请检查可用空间和诊断服务状态；应用未更改其他文件。"]; return; }
             self.sharedFile = url;
             UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
             sheet.popoverPresentationController.sourceView = self.shareButton;

@@ -18,12 +18,12 @@ typedef void AQDestroyFn(void *, const void *);
 typedef uint32_t AQGetTagFn(const void *, const void *);
 typedef struct { uintptr_t a, b; } AQSwiftString;
 typedef AQSwiftString AQBridgeStringFn(const void *) __attribute__((swiftcall));
-struct AQDecorationSymbols {
+typedef struct AQDecorationSymbols {
     AQMetadataAccessor *metadata;
     AQDecorateFn *decorate;
     const uint32_t *tags[5];
     AQBridgeStringFn *bridgeString;
-};
+} AQDecorationSymbols;
 
 typedef bool AQNativeProgressFn(void *, void *, uintptr_t, double, void *, void *);
 typedef void AQNativeForgetFn(void *);
@@ -47,7 +47,9 @@ static void AQResolveNewProgress(void) {
         NSString *version = [path isEqualToString:@"/System/Library/PrivateFrameworks/DeviceDiscoveryUI.framework/DeviceDiscoveryUI"] ? @"18" :
             [path isEqualToString:@"/System/Library/Frameworks/DeviceDiscoveryUI.framework/DeviceDiscoveryUI"] ? @"27" : nil;
         if (!version) return;
-        NSString *helper = [AQPackagePath(@"/usr/lib") stringByAppendingPathComponent:
+        NSString *libraryDirectory = AQPackagePath(@"/usr/lib");
+        if (!libraryDirectory) return;
+        NSString *helper = [libraryDirectory stringByAppendingPathComponent:
             [NSString stringWithFormat:@"AirQuickModernProgress%@.dylib", version]];
         void *h = dlopen(helper.UTF8String, RTLD_NOW | RTLD_LOCAL);
         if (!h) return;

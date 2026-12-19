@@ -1,80 +1,82 @@
-# Changelog
+# 变更记录
+
+简体中文 | [日本語](CHANGELOG.ja.md)
 
 ## 1.0.0
 
-- Added support for sending and receiving via Quick Share on Samsung Galaxy devices.
-- Documented the AirQuick license (AGPL-3.0-only) in Settings.
-- Advertises the Nearby Sharing Fast Initiation beacon while looking for devices, to wake idle Android receivers such as Samsung Galaxy so they can be found.
-- Fixed a crash when the BLE connection is closed during the switch to Wi-Fi, and stopped requesting upgrade mediums that are not allowed.
-- Added a "Third-party licenses" page, opened from the bottom of the settings page, that shows the license files installed with the package.
-- The settings page is now localized in Japanese and Simplified Chinese.
+- 支持与 Samsung Galaxy 设备通过 Quick Share 发送和接收。
+- 在“设置”中列出 AirQuick 的许可证（AGPL-3.0-only）。
+- 搜索设备时广播 Nearby Sharing Fast Initiation 信标，以唤醒待机中的 Android 接收设备（包括部分 Samsung Galaxy 设备）。
+- 修复 BLE 连接在切换到 Wi-Fi 时关闭导致的崩溃，并停止请求不允许使用的升级传输方式。
+- 在设置页底部新增“第三方许可证”页面，显示随软件包安装的许可证文件。
+- 设置页默认使用简体中文。
 
 ## 0.1.15
 
-- Fixed Android devices not being discoverable off the local network on iOS 15: on iOS 15 only, the installer adds a Bluetooth permission record for the AirDrop extension if none exists. Existing permission settings are not overwritten, and a record added by this package is removed on uninstall or downgrade if unchanged.
+- 修复 iOS 15 上局域网外的 Android 设备无法被发现的问题。仅在 iOS 15 上，安装程序会在 AirDrop 扩展尚无 Bluetooth 权限记录时添加记录。不会覆盖现有权限；卸载或降级时，只撤销本软件包添加且内容未被更改的记录。
 
 ## 0.1.14
 
-- Fixed the package build so it now stops when the bundled core binary, package version, Swift sources or SDK inputs do not match the build, instead of shipping a stale communication library.
+- 修复软件包构建校验：随包核心二进制、软件包版本、Swift 源码或 SDK 输入与当前构建不匹配时会终止构建，避免打包过期通信库。
 
 ## 0.1.13
 
-- Fixed iPhones running AirQuick not finding each other off a shared LAN: peer-to-peer is enabled on the Nearby Wi-Fi LAN Bonjour browser, listener and connections.
-- Fixed BLE advertisement retrieval: it now falls back to GATT when L2CAP cannot deliver the advertisement, empty GATT reads are retried, and Apple-format local-name advertisements are no longer hidden by empty or unrelated service data. Advertisement retrieval during a send uses a separate BLE central so discovery does not disturb the transfer.
-- Discovery start failures are retried while receiving or discovery is still requested.
-- Windows compatibility: includes the attachment ID / payload ID handling and the normalization of UTF-8 file names and root-relative folders.
-- Restored `Conflicts` / `Replaces` so the old `dev.airquick` package cannot coexist with this one.
+- 修复安装 AirQuick 的 iPhone 在公共局域网之外无法互相发现的问题：为 Nearby 的 Wi-Fi 局域网 Bonjour 浏览器、监听器和连接启用点对点模式。
+- 修复 BLE 广告获取：L2CAP 无法交付广告时回退到 GATT；GATT 空读取会重试；空白或无关 service data 不再屏蔽 Apple 格式的 local name 广告。发送期间使用独立 BLE central 获取广告，避免干扰传输。
+- 接收或发现仍有请求时，发现启动失败会自动重试。
+- 加入 Windows 兼容处理，包括附件 ID / payload ID 对应，以及 UTF-8 文件名和相对根目录文件夹的规范化。
+- 恢复 `Conflicts` / `Replaces`，避免旧 `dev.airquick` 软件包与本软件包并存。
 
 ## 0.1.12
 
-- Unified Quick Share candidate icons across iOS versions: the dedicated iOS 17+ screen now gets the same device icon as iOS 15/16.
+- 统一不同 iOS 版本上的 Quick Share 候选图标。iOS 17 及更新版本的专用页面现在也使用与 iOS 15 / 16 相同的设备图标。
 
 ## 0.1.11
 
-- Fixed the progress display stalling near the end of a completed transfer.
-- Fixed a rejected, unrelated send closing the in-progress transfer Wi-Fi connection.
+- 修复传输完成后进度停留在接近结束位置的问题。
+- 修复无关的发送请求被拒绝时会关闭正在使用的传输 Wi-Fi 连接的问题。
 
 ## 0.1.10
 
-- Updating the package now terminates `sharingd` and `AirDrop` so the new version is loaded on their next start; this fixed incoming requests not reaching the transport after an update on iOS 15.
+- 更新软件包时会终止 `sharingd` 和 `AirDrop`，使新版本在它们下次启动时生效；此修复解决了 iOS 15 更新后接收请求没有交给通信层的问题。
 
 ## 0.1.9
 
-- Fixed received transfers stalling while waiting for consent: consent and cancel are now also obtained from the normal receive delegate, without depending on the Classroom XPC connection.
+- 修复接收等待用户确认时停滞的问题：现在也会从常规接收 delegate 获取确认和取消事件，不再依赖 Classroom XPC 连接。
 
 ## 0.1.8
 
-- Fixed a race that discarded the receive result when the peer disconnected while the received data was being verified for saving.
+- 修复相对端在保存验证期间断开连接时，接收结果因竞态而被丢弃的问题。
 
 ## 0.1.7
 
-- Quick Share send progress is now wired to the stock AirDrop progress UI where supported; screens without a supported path fall back to status text on the candidate name.
+- 在支持的页面上，将 Quick Share 发送进度接入系统 AirDrop 进度界面；不支持的页面则在候选名称中显示状态文字。
 
 ## 0.1.6
 
-- Added a Settings → AirQuick pane (PreferenceLoader) with the optional "Disable 10min restrictions" switch for the AirDrop Everyone limit.
+- 新增“设置”→“AirQuick”页面（PreferenceLoader），提供可选的“解除 10 分钟限制”开关。
 
 ## 0.1.5
 
-- The transfer Wi-Fi network is now asked for a 5 GHz channel first.
-- The Wi-Fi helper now recovers automatically after a transient socket loss.
+- 优先请求 5 GHz 信道作为传输 Wi-Fi 网络。
+- Wi-Fi 辅助程序在套接字短暂断开后可自动恢复。
 
 ## 0.1.3
 
-- Wi-Fi scanning now checks the channel the Android device advertises first, and retries the same transfer network within the 15-second deadline instead of timing out.
-- Fixed a BLE EOF after switching networks, and a race where a stale stream's close notification closed the next connection.
+- Wi-Fi 扫描现在会优先检查 Android 设备广播的信道，并在 15 秒期限内重试查找同一个传输网络。
+- 修复网络切换后的 BLE EOF，以及旧数据流关闭通知误关新连接的竞态。
 
 ## 0.1.2
 
-- When the devices share no LAN, the transfer now upgrades automatically from BLE to the transfer Wi-Fi network the Android device creates.
-- Fixed the initial connection retry, request release after failure or cancel, scan resumption, and file races and timeouts during the switch.
-- Fixed transfers of several hundred MB failing midway: Nearby temporary data is now released per chunk so the AirDrop extension stays under its memory limit.
-- Fixed a crash right after consent with Japanese device names and Wi-Fi frames being read as BLE, and allowed initial connections over BLE and Wi-Fi LAN.
+- 两台设备没有共同局域网时，传输会从 BLE 自动切换到 Android 为本次传输创建的 Wi-Fi 网络。
+- 修复首次连接重试、失败或取消后的请求释放、扫描恢复，以及切换期间的文件竞态和超时。
+- 修复数百 MB 文件传输中途失败的问题：Nearby 临时数据现在按数据块释放，使 AirDrop 扩展不超过内存限制。
+- 修复日文设备名称导致确认后崩溃，以及把 Wi-Fi 帧当作 BLE 读取的问题；允许通过 BLE 和 Wi-Fi 局域网建立初始连接。
 
 ## 0.1.1
 
-- Fixed the native backing needed by synthesized AirDrop candidates, and SDK disconnect-target, delegate cleanup and empty-disconnect issues reported from an iPhone 8.
+- 根据 iPhone 8 的反馈，修复合成 AirDrop 候选所需的 native backing，以及 SDK 断开目标、delegate 清理和空 disconnect 相关问题。
 
 ## 0.1.0
 
-- Quick Share candidates appear in the stock AirDrop screen through a unified UUID notification path; the earlier fixed-position selection approach was removed.
+- Quick Share 候选改为通过统一的 UUID 通知路径显示，并移除旧的固定位置选择方案。

@@ -433,7 +433,7 @@ static void AQConsent(NSDictionary *event) {
     if (folders.count) transfer.folderTransferFiles = AQReceivingFiles(urls);
     transfer.identifier = identifier; transfer.total = total; transfer.fileCount = files.count; transfer.isURL = isURL;
     NSString *sender = [NSString stringWithFormat:@"%@ (PIN: %@)", name, pin];
-    transfer.native = [[cls alloc] initWithAutoAccept:NO hideProgress:NO senderName:sender previewImageData:nil bundleID:@"com.apple.DocumentsApp" sourceBundleID:nil itemsDescription:isURL ? @"リンク" : sender fileURLs:urls resultHandler:^(NSString *nativeID, BOOL accepted, NSError *error) {}];
+    transfer.native = [[cls alloc] initWithAutoAccept:NO hideProgress:NO senderName:sender previewImageData:nil bundleID:@"com.apple.DocumentsApp" sourceBundleID:nil itemsDescription:isURL ? @"链接" : sender fileURLs:urls resultHandler:^(NSString *nativeID, BOOL accepted, NSError *error) {}];
     NSLog(@"AirQuick: receive native create id=%@ created=%d hasNativeID=%d", identifier, transfer.native != nil, transfer.native.identifier != nil);
     if (!transfer.native) { [bridge() respondToTransfer:identifier accept:NO destination:nil]; return; }
     NSString *nativeID = transfer.native.identifier;

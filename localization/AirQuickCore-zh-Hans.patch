@@ -1,0 +1,61 @@
+--- a/Sources/AirQuickCore/AQNearbyBridge.swift
++++ b/Sources/AirQuickCore/AQNearbyBridge.swift
+@@ -131,3 +131,14 @@
++private func AQCoreLocalized(_ key: String, fallback: String = "传输失败，请重试。") -> String {
++    let frameworkBundle = Bundle(for: AQNearbyBridge.self)
++    if let url = frameworkBundle.url(forResource: "zh-Hans", withExtension: "lproj"),
++       let chineseBundle = Bundle(url: url) {
++        return chineseBundle.localizedString(
++            forKey: key, value: fallback, table: "AirQuickCore"
++        )
++    }
++    return fallback
++}
++
+ // Linearizes a native cancel against the irreversible batch-publication decision.
+ // The lock is never held while calling private framework methods or the main queue.
+ final class AQPublicationArbiter {
+@@ -288,11 +299,11 @@
+     }
+     private func send(to device: String, content: AQOutgoingContent, identifier: String) {
+         guard content.isValid else {
+-            emit(["id": identifier, "direction": "outgoing", "state": "failed", "error": "送信できない項目です。"])
++            emit(["id": identifier, "direction": "outgoing", "state": "failed", "error": AQCoreLocalized("outgoing_invalid_content", fallback: "无法发送此内容。")])
+             return
+         }
+         guard (!p2pMode || p2p != nil), devices[device] != nil, outgoing[identifier] == nil, !outgoing.values.contains(where: { $0.device == device }) else {
+-            emit(["id": identifier, "direction": "outgoing", "state": "failed", "error": "相手機器が見つかりません。"])
++            emit(["id": identifier, "direction": "outgoing", "state": "failed", "error": AQCoreLocalized("outgoing_device_unavailable", fallback: "找不到目标设备，或该设备正忙。")])
+             return
+         }
+         let transfer = AQOutgoingTransfer(id: identifier, device: device, bridge: self)
+@@ -367,7 +378,7 @@
+     public func incomingTransfer(id: String, didFinishWith error: Error?) {
+         aqBridgeLog("AirQuick: incoming terminal reason=%@", AQSafeIncomingError(error))
+         emit(["id": id, "direction": "incoming", "state": error == nil ? "finished" : "failed",
+-              "error": error.map { String(describing: $0) } ?? "", "urls": manager.completedIncomingURLs.removeValue(forKey: id) ?? []])
++              "error": error.map { AQCoreLocalized("error.\(AQSafeIncomingError($0))") } ?? "", "urls": manager.completedIncomingURLs.removeValue(forKey: id) ?? []])
+     }
+     public func connectionWasEstablished(pinCode: String) {}
+     public func connectionFailed(with error: Error) {}
+@@ -387,7 +398,7 @@
+     func addDevice(device: RemoteDeviceInfo) {}
+     func removeDevice(id: String) {}
+     func connectionWasEstablished(pinCode: String) { report("waiting", extra: ["pin": pinCode]) }
+-    func connectionFailed(with error: Error) { report("failed", extra: ["error": String(describing: error)]); bridge?.finish(id) }
++    func connectionFailed(with error: Error) { report("failed", extra: ["error": AQCoreLocalized("error.\(AQSafeIncomingError(error))")]); bridge?.finish(id) }
+     func transferAccepted() { report("sending") }
+     func transferProgress(progress: Double) { report("sending", extra: ["progress": progress]) }
+     func transferFinished() { report("finished", extra: ["progress": 1.0]); bridge?.finish(id) }
+--- a/project.yml
++++ b/project.yml
+@@ -18,7 +18,9 @@
+   AirQuickCore:
+     type: framework
+     platform: iOS
+     sources: [Sources/AirQuickCore]
++    resources:
++      - path: Sources/AirQuickCore/Resources
+     dependencies:
+       - package: NearbyConnections
+         product: NearbyConnections

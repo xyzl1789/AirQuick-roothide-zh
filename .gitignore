@@ -28,3 +28,7 @@ xcuserdata/
 *.p12
 *.p8
 *.mobileprovision
+
+# 本地准备的源码、下载归档和工作区状态不进入公开仓库
+tmp/
+apelin-project.json

@@ -21,7 +21,7 @@ def main():
     preferences = plistlib.loads((DIRECTORY / 'AirQuick.plist').read_bytes())
     assert preferences['entry']['icon'] == 'AirQuick.png'
     control = (ROOT / 'control').read_text().splitlines()
-    assert 'Icon: file:///var/jb/Library/PreferenceLoader/Preferences/AirQuick@3x.png' in control
+    assert 'Icon: file://@PREFIX@/Library/PreferenceLoader/Preferences/AirQuick@3x.png' in control
     check_png_sizes(DIRECTORY, 'AirQuick', (('', 29), ('@2x', 58), ('@3x', 87)))
     check_png_sizes(HEADER_DIRECTORY, 'AirQuick', (('', 29), ('@2x', 58), ('@3x', 87)))
     check_png_sizes(HEADER_DIRECTORY, 'HeaderIcon', (('', 76), ('@2x', 152), ('@3x', 228)))

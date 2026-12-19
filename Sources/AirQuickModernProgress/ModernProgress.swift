@@ -73,7 +73,7 @@ public func AQModernRenderNative18(_ controllerRaw: UnsafeMutableRawPointer?, _ 
     let uuidObject = Unmanaged<AnyObject>.fromOpaque(uuidRaw).takeUnretainedValue()
     guard let controller = controllerObject as? NSObject, let endpoint = uuidObject as? NSUUID,
           let address = viewAddress(controller) else { return false }
-    var failure = "転送に失敗しました"
+    var failure = "传输失败"
     if let failureRaw {
         guard let value = Unmanaged<AnyObject>.fromOpaque(failureRaw).takeUnretainedValue() as? NSString, value.length <= 4096 else { return false }
         failure = value as String

@@ -29,9 +29,9 @@ public final class _DDDevicePickerViewController_iOS: NSObject {
         case .sent(debugIdentifier: nil): seen |= 4
         case .cancelled(debugIdentifier: nil): seen |= 8
         case .failed("", nil): seen |= 16
-        case .failed("転送できませんでした", "診断用"): seen |= 32
-        case .failed("Transfer failed with a long message", nil): seen |= 64
-        case .waiting(debugIdentifier: "診断用"): seen |= 128
+        case .failed("传输失败", "诊断标记"): seen |= 32
+        case .failed("传输失败：较长的说明文本，用于验证内容布局", nil): seen |= 64
+        case .waiting(debugIdentifier: "诊断标记"): seen |= 128
         default: break
         }
     }

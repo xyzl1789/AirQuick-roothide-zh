@@ -19,10 +19,10 @@ static const char *db_path(void) { return getenv("AQ_TEST_DB"); }
 static const char *marker_dir(void) { return getenv("AQ_TEST_MARKER_DIR"); }
 static const char *marker_path(void) { return getenv("AQ_TEST_MARKER"); }
 #else
-#include "../AQPackagePath.h"
+#include "AQBLEPermissionPaths.h"
 static const char *db_path(void) { return "/var/mobile/Library/TCC/TCC.db"; }
-static const char *marker_dir(void) { return AQPackagePath("/Library/AirQuick"); }
-static const char *marker_path(void) { return AQPackagePath("/Library/AirQuick/ble-permission-owned"); }
+static const char *marker_dir(void) { return AQBLEPermissionMarkerDirectory(); }
+static const char *marker_path(void) { return AQBLEPermissionMarkerPath(); }
 #endif
 
 static int db_error(sqlite3 *db, const char *operation) {

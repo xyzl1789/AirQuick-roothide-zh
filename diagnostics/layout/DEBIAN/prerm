@@ -2,9 +2,9 @@
 set -eu
 case "${1:-}" in
 remove|upgrade|deconfigure)
-    launchctl=/bin/launchctl
-    [ -x "$launchctl" ] || launchctl=/var/jb/usr/bin/launchctl
+    launchctl="@PREFIX@/bin/launchctl"
+    [ -x "$launchctl" ] || launchctl="@PREFIX@/usr/bin/launchctl"
     "$launchctl" bootout system/com.yyyywaiwai.airquick.diagnostics.logger >/dev/null 2>&1 || true
-    /var/jb/usr/bin/uicache -u /var/jb/Applications/AirQuickDiagnosticsApp.app >/dev/null 2>&1 || true
+    "@PREFIX@/usr/bin/uicache" -u "@PREFIX@/Applications/AirQuickDiagnosticsApp.app" >/dev/null 2>&1 || true
     ;;
 esac

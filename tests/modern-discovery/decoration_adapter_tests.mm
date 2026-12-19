@@ -24,9 +24,9 @@ int main(int argc, const char **argv) { @autoreleasepool {
     assert(AQModernRenderDecoration(root, uuid, AQModernDecorationSent, 1, nil, nil));
     assert(AQModernRenderDecoration(root, uuid, AQModernDecorationCancelled, 0, nil, nil));
     assert(AQModernRenderDecoration(root, uuid, AQModernDecorationFailed, 0, @"", nil));
-    assert(AQModernRenderDecoration(root, uuid, AQModernDecorationFailed, 0, @"転送できませんでした", @"診断用"));
-    assert(AQModernRenderDecoration(root, uuid, AQModernDecorationFailed, 0, @"Transfer failed with a long message", nil));
-    assert(AQModernRenderDecoration(root, uuid, AQModernDecorationWaiting, 0, nil, @"診断用"));
+    assert(AQModernRenderDecoration(root, uuid, AQModernDecorationFailed, 0, @"传输失败", @"诊断标记"));
+    assert(AQModernRenderDecoration(root, uuid, AQModernDecorationFailed, 0, @"传输失败：较长的说明文本，用于验证内容布局", nil));
+    assert(AQModernRenderDecoration(root, uuid, AQModernDecorationWaiting, 0, nil, @"诊断标记"));
     assert(!AQModernRenderDecoration(root, uuid, AQModernDecorationSending, NAN, nil, nil));
     assert(!AQModernRenderDecoration(root, uuid, AQModernDecorationSending, -0.1, nil, nil));
     assert(!AQModernRenderDecoration(root, uuid, AQModernDecorationSending, 1.1, nil, nil));

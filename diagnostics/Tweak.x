@@ -9,6 +9,7 @@
 #import <fcntl.h>
 #import <unistd.h>
 #import <math.h>
+#import "../Sources/ApelinBootstrap.h"
 #import "Capability.h"
 
 static NSUInteger AQSequence;
@@ -95,10 +96,10 @@ static void AQImages(void) {
             const char *raw = _dyld_get_image_name(index);
             if (raw && [@(raw).lastPathComponent isEqual:name]) { loadedPath = @(raw); break; }
         }
-        NSString *relative = [name isEqual:@"AirQuick.dylib"] ? @"Library/MobileSubstrate/DynamicLibraries/AirQuick.dylib" : @"Library/Frameworks/AirQuickCore.framework/AirQuickCore";
-        NSString *root = [NSFileManager.defaultManager fileExistsAtPath:@"/var/jb"] ? @"/var/jb" : @"/";
-        NSString *path = loadedPath ?: [root stringByAppendingPathComponent:relative];
-        NSDictionary *attributes = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil];
+        NSString *relative = [name isEqual:@"AirQuick.dylib"] ? @"/Library/MobileSubstrate/DynamicLibraries/AirQuick.dylib" : @"/Library/Frameworks/AirQuickCore.framework/AirQuickCore";
+        NSString *resolvedPath = loadedPath ?: ApelinBootstrapPath(relative);
+        NSString *path = resolvedPath ?: @"";
+        NSDictionary *attributes = path.length ? [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil] : nil;
         NSString *key = [NSString stringWithFormat:@"%@:%@:%@", path, attributes[NSFileSize], attributes[NSFileModificationDate]];
         NSDictionary *cached = hashes[name];
         NSString *hash = [cached[@"key"] isEqual:key] && ![cached[@"sha256"] isEqual:@"unavailable"] ? cached[@"sha256"] : AQSHA256(path);
@@ -296,8 +297,10 @@ static void AQSnapshot(void) {
         AQLog(@"heartbeat", @{});
         AQLog(@"environment", AQEnvironment());
         NSString *status = nil;
-        BOOL rootless = [NSFileManager.defaultManager fileExistsAtPath:@"/var/jb"];
-        NSArray *statusPaths = rootless ? @[@"/var/jb/Library/dpkg/status", @"/var/jb/var/lib/dpkg/status"] : @[@"/Library/dpkg/status", @"/var/lib/dpkg/status"];
+        NSArray *statusPaths = @[
+            ApelinBootstrapPath(@"/Library/dpkg/status") ?: @"",
+            ApelinBootstrapPath(@"/var/lib/dpkg/status") ?: @""
+        ];
         for (NSString *path in statusPaths) {
             status = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
             if (status.length) break;

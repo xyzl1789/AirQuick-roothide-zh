@@ -27,16 +27,16 @@ def main():
         fixture = Path(directory)
         jailbreak = fixture / 'jb'
         tools = [jailbreak / 'usr/bin/ldid', jailbreak / 'basebin/jbctl',
-                 jailbreak / 'usr/bin/killall', jailbreak / 'usr/libexec/AirQuickBLEPermission',
+                 jailbreak / 'usr/libexec/AirQuickBLEPermission',
                  fixture / 'bin/launchctl', fixture / 'bin/uname']
         for path in tools:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(MOCK)
             path.chmod(0o755)
         postinst = fixture / 'postinst'
-        postinst.write_text((ROOT / 'layout/DEBIAN/postinst').read_text().replace('/var/jb', str(jailbreak)))
+        postinst.write_text((ROOT / 'layout/DEBIAN/postinst').read_text().replace('@PREFIX@', str(jailbreak)).replace('@ROOTFS@', ''))
         prerm = fixture / 'prerm'
-        prerm.write_text((ROOT / 'layout/DEBIAN/prerm').read_text().replace('/var/jb', str(jailbreak)))
+        prerm.write_text((ROOT / 'layout/DEBIAN/prerm').read_text().replace('@PREFIX@', str(jailbreak)).replace('@ROOTFS@', ''))
         log = fixture / 'calls.jsonl'
         env = {**os.environ, 'PATH': f'{fixture / "bin"}{os.pathsep}{os.environ["PATH"]}',
                'POSTINST_TEST_LOG': str(log)}
@@ -57,23 +57,20 @@ def main():
             ['ldid', '-h', str(jailbreak / 'usr/libexec/AirQuickBLEPermission')],
             ['jbctl', 'trustcache', 'add', 'a' * 40],
             ['AirQuickBLEPermission', 'grant'],
-            ['killall', '-TERM', 'tccd'],
             ['launchctl', 'bootout', 'system/com.yyyywaiwai.airquick.wifi-helper'],
             ['launchctl', 'bootstrap', 'system',
              str(jailbreak / 'Library/LaunchDaemons/com.yyyywaiwai.airquick.wifi-helper.plist')],
-            ['killall', '-TERM', 'sharingd', 'AirDrop'],
         ]
-        for failures in ({}, {'killall': 1}):
-            result, calls = run(postinst, ['configure', '0.1.14'], failures=failures)
-            assert result.returncode == 0, result.stderr
-            assert calls == expected, calls
+        result, calls = run(postinst, ['configure', '0.1.14'])
+        assert result.returncode == 0, result.stderr
+        assert calls == expected, calls
         result, calls = run(postinst, ['configure'], ble_result='existing')
-        assert result.returncode == 0 and calls == [c for c in expected if c != ['killall', '-TERM', 'tccd']]
+        assert result.returncode == 0 and calls == expected
         result, calls = run(postinst, ['configure'], release='22.0.0')
-        assert result.returncode == 0 and calls == expected[:3] + expected[7:]
+        assert result.returncode == 0 and calls == expected[:3] + expected[6:]
         for failures, last, code in [({'jbctl': 7}, 2, 7),
                                      ({'AirQuickBLEPermission': 9}, 6, 9),
-                                     ({'launchctl': 8}, 9, 8)]:
+                                     ({'launchctl': 8}, 8, 8)]:
             result, calls = run(postinst, ['configure'], failures=failures)
             assert result.returncode == code, result.stderr
             assert calls == expected[:last], calls
@@ -84,7 +81,6 @@ def main():
         result, calls = run(prerm, ['remove'], ble_result='revoked')
         assert result.returncode == 0 and calls == [
             ['uname', '-r'], ['AirQuickBLEPermission', 'revoke'],
-            ['killall', '-TERM', 'tccd', 'AirDrop'],
             ['launchctl', 'bootout', 'system/com.yyyywaiwai.airquick.wifi-helper']]
         result, calls = run(prerm, ['remove'], ble_result='preserved')
         assert result.returncode == 0 and calls == [
@@ -99,7 +95,6 @@ def main():
         result, calls = run(prerm, ['upgrade', '0.1.14'], ble_result='revoked')
         assert result.returncode == 0 and calls == [
             ['uname', '-r'], ['AirQuickBLEPermission', 'revoke'],
-            ['killall', '-TERM', 'tccd', 'AirDrop'],
             ['launchctl', 'bootout', 'system/com.yyyywaiwai.airquick.wifi-helper']]
     print('Postinst/prerm iOS 15 grant, rollback, reload and failure checks passed (device commands mocked).')
 

@@ -181,7 +181,7 @@ int main() { @autoreleasepool {
     NSDictionary *urlAsk = @{@"direction":@"incoming", @"state":@"consent", @"id":@"url-1", @"deviceName":@"Android", @"pin":@"1234", @"kind":@"url", @"files":@[], @"textDescription":@"untrusted title"};
     emit(urlAsk);
     assert([states.lastObject integerValue] == 1 && !consent && observedFiles.count == 0 && !infos.lastObject[@"Files"]);
-    assert([observedDescription isEqual:@"リンク"] && [observedBundle isEqual:@"com.apple.DocumentsApp"]);
+    assert([observedDescription isEqual:@"链接"] && [observedBundle isEqual:@"com.apple.DocumentsApp"]);
     AQReceivingTestRespond(latestNativeID, YES, nil); flush(); assert(consent);
     NSURL *link = [NSURL URLWithString:@"https://example.invalid/path"];
     emit(@{@"direction":@"incoming", @"state":@"finished", @"id":@"url-1", @"urls":@[link]});

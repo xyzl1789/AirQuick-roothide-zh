@@ -1,63 +1,62 @@
-# C browse result → Swift `NWBrowser` fixture
+# C 浏览结果与 Swift `NWBrowser` 测试桩
 
-単独の iOS 17 arm64e プロセスで、`_aqfixture._tcp` の公開 `NWBrowser` の C handler を ElleKit の `MSHookFunction` で捕捉し、独立して生成した Bonjour endpoint と TXT を追加イベントとして渡す。Swift handler は endpoint 名・service type・TXT・追加差分を検証する。作成した C result から endpoint を再取得し、device ID を検証する。端末 UI や AirDrop のプロセスには hook しない。
+该测试在独立的 iOS 17 arm64e 进程中运行。ElleKit 的 `MSHookFunction` 捕获 `_aqfixture._tcp` 公共 `NWBrowser` 的 C handler，并把独立创建的 Bonjour endpoint 与 TXT 作为新增事件传入。Swift handler 会检查 endpoint 名称、service type、TXT 和新增差异；随后从创建的 C result 重新取得 endpoint 并检查 device ID。此测试不会 hook 设备 UI 或 AirDrop 进程。
 
 ```sh
 ./tests/modern-discovery/build.sh
 ```
 
-実行には jailbreak 側 `/var/jb/usr/lib/libsubstrate.dylib` が必要。生成物は `.build/modern-discovery/aq-browser-fixture`。試験結果と実機範囲は `docs/notes/modern-discovery.md` を参照。
+运行时需要越狱环境中的 `/var/jb/usr/lib/libsubstrate.dylib`。输出文件为 `.build/modern-discovery/aq-browser-fixture`。测试结果和实机范围见 `docs/notes/modern-discovery.md`。
 
-この fixture の private C 関数の呼出は iOS 17.0 実体の逆アセンブルと単独試験に基づくもので、公開 API や他 OS での互換性を示さない。Bonjour endpoint は name/model 用 private setter の受理する application-service type ではないため、それらは呼ばない。この試験は native AirDrop の候補表示、選択、転送、削除イベントを検証しない。
+此测试调用的 private C 函数依据 iOS 17.0 实机反汇编和独立测试；不代表公开 API，也不代表其他系统版本兼容。Bonjour endpoint 不是 name/model 私有 setter 接受的 application-service 类型，因此不会调用这些 setter。本测试不验证原生 AirDrop 候选展示、选择、传输或移除事件。
 
-## application-service endpoint fixture（独立プロセス実機検証）
+## application-service endpoint 独立实机测试
 
 ```sh
 ./tests/modern-discovery/build-app-endpoint-fixture.sh
 ```
 
-別出力 `.build/modern-discovery-appfixture/aq-app-endpoint-fixture` を生成する。スクリプトは署名も起動も転送も行わない。既存 fixture と同様の自前 Bonjour browser の handler に、別途生成した application-service endpoint の C result を渡す試験として準備した。実際の `.applicationService("airdrop")` browser や AirDrop process は使用しない。
+生成独立输出 `.build/modern-discovery-appfixture/aq-app-endpoint-fixture`。脚本不会签名、启动或传输。测试把另行创建的 application-service endpoint C result 传给与原 fixture 相同的自建 Bonjour browser handler；不使用真实 `.applicationService("airdrop")` browser 或 AirDrop 进程。
 
-検証対象は独立 endpoint の service UUID 16 bytes、device name/model、endpoint 側 `deviceRelationship=2`、result 側 `fixture=result` の各 C 読み戻し、Swift の `.opaque`・`endpoint.txtRecord`・result metadata・added change。iOS 17 の `NWEndpoint.init(nw:)` 命令列では、endpoint に TXT がある場合、endpoint type 判定より前に opaque 相当の経路へ進む。独立 fixture は iOS 17.0 21A329 で endpoint / TXT / UUID / added の PASS と終了コード 0 を確認した（`research/evidence/modern-app-endpoint-ownership-sh-20261031.txt`）。これは native AirDrop UI の検証ではない。
+检查项包括独立 endpoint 的 16 字节 service UUID、设备名称和型号、endpoint 的 `deviceRelationship=2`、result 的 `fixture=result` 等 C 读取结果，以及 Swift 的 `.opaque`、`endpoint.txtRecord`、result metadata 和 added change。iOS 17 的 `NWEndpoint.init(nw:)` 指令显示：endpoint 包含 TXT 时，会先进入与 opaque 相当的处理路径，再判断 endpoint 类型。该独立 fixture 已在 iOS 17.0 21A329 上确认 endpoint / TXT / UUID / added 均通过，退出码为 0（`research/evidence/modern-app-endpoint-ownership-sh-20261031.txt`）。这不是原生 AirDrop UI 的验证。
 
-private 関数の引数形は iOS 17.0 binary の命令列に基づく候補。独立 fixture は通常モードで private 戻りの元の参照を解放せず、明示的に `AQ_FIXTURE_RELEASE_PRIVATE_CREATE=1` を指定した試験でのみ解放する。公開 endpoint の対照と private creator 2 種について、追加 retain を持って autorelease pool を抜けた後、その追加参照と元の create 参照を順に解放し、weak の消失を観測した。静的所見と併せて、この正常系の 21A329 における +1 を支持する。別 OS の ABI を保証しない。符号化済みポインタ、native browser の queue、複数 callback、変更・削除やキャンセル競合、UI 表示と送信は検証しない。端末の状態調査を優先し、実機実行の可否はこの build とは別に判断する。
+private 函数的参数形式是依据 iOS 17.0 二进制指令提出的候选。常规模式不会释放 private 返回值对应的原始引用；只有显式指定 `AQ_FIXTURE_RELEASE_PRIVATE_CREATE=1` 时才运行释放试验。对公共 endpoint 对照和两种 private creator，测试在 autorelease pool 结束后依次释放额外 retain 与 create 原始引用，并观察 weak 引用消失。该结果结合静态分析支持 21A329 正常路径上的 +1 引用计数，但不保证其他 OS ABI。测试不检查签名指针、native browser queue、多 callback、变更/删除/取消竞态、UI 绘制或发送。优先检查设备状态；是否允许实机执行应另行判断。
 
-所有権の静的根拠：iOS 17 Network image SHA-256 `25d1c176490bba657293c71710d932989917a2b36f82abb36839c90cef365edf` では `nw_browse_result_create` が入力 endpoint を `_objc_storeStrong`（`0x1883f03a4–0x1883f03ac`）、`nw_endpoint_set_txt_record` が TXT object を `_objc_storeStrong`（`0x18849e638–0x18849e640`）で保持する。fixture の weak-lifetime 検証も当該 binary の private creator の +1 を支持した。公開 `nw_endpoint_copy_txt_record` / `nw_browse_result_copy_endpoint` / `nw_browse_result_copy_txt_record_object` / `nw_txt_record_create_dictionary` は現行 SDK ヘッダ上 `NW_RETURNS_RETAINED`。
+静态引用计数依据：iOS 17 Network image SHA-256 `25d1c176490bba657293c71710d932989917a2b36f82abb36839c90cef365edf` 中，`nw_browse_result_create` 通过 `_objc_storeStrong`（`0x1883f03a4–0x1883f03ac`）持有输入 endpoint，`nw_endpoint_set_txt_record` 通过 `_objc_storeStrong`（`0x18849e638–0x18849e640`）持有 TXT object。fixture 的 weak 生命周期检查也支持该 binary 中 private creator 的 +1。当前 SDK header 将公开的 `nw_endpoint_copy_txt_record`、`nw_browse_result_copy_endpoint`、`nw_browse_result_copy_txt_record_object` 和 `nw_txt_record_create_dictionary` 标为 `NW_RETURNS_RETAINED`。
 
-## C browser bridge の host mock
+## C browser bridge 主机模拟
 
 ```sh
 ./tests/modern-discovery/test-native-mock.sh
 ```
 
-`AQModernDiscovery.x` は constructor を持たず、呼出し前には hook を登録しない。明示 install は対象 process、21A329、既知の AirDrop / Network / DeviceDiscoveryUI image UUID と必要 symbol の一致を確認し、selection-ready は既定 NO。管理対象 `applicationService("airdrop")` browser の native result は ready に関係なく process 終了まで抑止し、合成結果のみ保存した元 handler に渡す。非対象 browser の native callback と state callback はそのまま通す。install は browser 作成前の一度だけ行い、元に戻すには AirDrop process を再起動する。
+`AQModernDiscovery.x` 没有 constructor，在显式调用前不会注册 hook。安装函数会验证目标进程、21A329、已知的 AirDrop / Network / DeviceDiscoveryUI image UUID 和所需 symbol；selection-ready 默认是 NO。受管理的 `applicationService("airdrop")` browser 的原生 result 会一直被拦截到进程结束，只有合成 result 会传给已保存的原 handler。非目标 browser 的原生 callback 和 state callback 原样放行。安装必须在 browser 创建前进行，恢复原状态需要重启 AirDrop 进程。
 
-host mock は非対象 browser の透過、対象 native result の常時抑止、元 handler の寿命、ready / waiting、2 browser の探索共有、合成 add/change/remove、世代不一致と callback 中の cancel、UUID lookup/tombstone、同名端末の PIN、広告消失中の PIN 表示と再出現時の非再活性化を検査する。消失・全 browser 停止後に同じ device ID が再出現した場合は新 UUID を発行し、以前の UUID は unavailable のまま残す。tombstone は process あたり最大 2048 件で、上限後の新候補は追加しない。
+主机模拟检查非目标 browser 透传、目标原生 result 持续拦截、原 handler 生命周期、ready / waiting、两个 browser 共享发现、合成 add/change/remove、generation 不匹配、callback 期间取消、UUID lookup / tombstone、同名设备 PIN，以及广告消失期间 PIN 展示和设备重新出现时不重新激活。设备消失且所有 browser 停止后，同一 device ID 再次出现时会分配新 UUID，旧 UUID 保持 unavailable。每个进程最多保留 2048 个 tombstone；达到上限后不再添加新候选。
 
-同一 UUID の表示名変更を検出させるため、合成 result 側 TXT に browser ごとの単調増加 `aqRevision` を加える。endpoint 側 TXT は変更しない。21A329 の `nw_browse_result_get_changes`（Network `0x1883f1f80–0x1883f2110`）は interface と result TXT を比較し、endpoint 名を比較しない。TXT の差により change flag が立つことは静的推定であり、実 Swift callback と AirDrop UI で新しい名前が描画されるかは未検証。mock は revision の変化と TXT の配置を確認する。
+为让同一 UUID 的显示名称变化能被检测，合成 result 的 TXT 会附加每个 browser 单调递增的 `aqRevision`；endpoint 自身的 TXT 不变。21A329 的 `nw_browse_result_get_changes`（Network `0x1883f1f80–0x1883f2110`）比较 interface 和 result TXT，不比较 endpoint 名称。TXT 差异能否设置 change flag 属于静态推断；真实 Swift callback 和 AirDrop UI 是否显示新名称尚未验证。mock 只检查 revision 变化和 TXT 所在位置。
 
-**未完成・未有効化**：独立 fixture の 21A329 +1 証拠に基づき private creator を retained で型付けしたが、実 AirDrop の browser には接続していない。host mock は builder 正常系と TXT 設定失敗時の解放も検証する。synthetic callback は native queue を target とする serial queue 上で順序付けるが、native callback と合成 callback の並行順序や queue identity、cancellation の並行競合、hook の部分失敗、picker と同じ descriptor を持つ別 browser の区別、native UI／実選択／実送信は host mock の対象外。選択 gate・安全な送信フローも揃うまで selection-ready を YES にしない。
+**尚未完成或启用的部分：** 根据独立 fixture 在 21A329 上的 +1 证据，private creator 已使用 retained 类型声明，但尚未连接真实 AirDrop browser。主机模拟也检查 builder 正常路径和 TXT 设置失败时的释放。合成 callback 在以 native queue 为目标的串行队列中排序，但主机模拟不覆盖原生与合成 callback 的并发顺序或 queue identity、并发取消竞态、部分 hook 失败、区分 descriptor 相同的其他 browser、native UI、真实选择或真实发送。selection-ready 在选择 gate 和安全发送流程齐备前不会设为 YES。
 
-## 実機での起動経路について
+## 实机启动路径
 
-ビルドスクリプトは端末への配置・実行・trustcache の変更を行わない。iOS 17.0 の実機では、同一の署名済み arm64e の単純な C marker が `/tmp` では exit 137、一方 `/var/jb/usr/local/libexec/AirQuickFixture/` では constructor と main に到達し exit 0 となった。これは比較時の観測であり、失敗の根本原因や application-service fixture の動作を証明しない。実機テストが必要な場合はこの rootless 側の専用ディレクトリを優先し、実行・署名・trust に関する操作と結果を別途記録する。
+构建脚本不会部署文件、执行程序或改动 trustcache。iOS 17.0 实机记录显示，同一个已签名 arm64e C marker 在 `/tmp` 中退出码为 137；放在 `/var/jb/usr/local/libexec/AirQuickFixture/` 时，constructor 和 main 均执行到并以退出码 0 结束。这只是对照观察，不能证明失败根因，也不能证明 application-service fixture 正常工作。如需实机测试，应优先使用该 rootless 专用目录，并单独记录执行、签名和 trust 操作及结果。
 
+### 引用计数试验复现注意事项
 
-### 所有権試験の再現上の注意
+`research/evidence/modern-app-endpoint-ownership-sh-20261031.txt` 记录了仅将专用测试进程自身 PID 标记为 debugged 后，三种 weak 引用消失、C result → Swift `.opaque`、UUID、分别设置 endpoint 与 result TXT、added change，以及退出码 0。之前 zsh 的 `fixture_exit=145` 是等待停止状态子进程时的观测，不应当作最终失败码；之后通过 `sh` wrapper 确认退出码为 0。
 
-`research/evidence/modern-app-endpoint-ownership-sh-20261031.txt` は、専用テストプロセス自身の PID のみ debugged とした後、3 種の weak 消失、C result → Swift の `.opaque`、UUID、endpoint 側と result 側の別々の TXT、added change、および終了コード 0 を記録している。先行する zsh の `fixture_exit=145` は停止中 child の wait による観測で、最終的な失敗コードとして扱わない。後続の `sh` wrapper で終了コード 0 を確認した。
+复现时只操作专用测试进程和它持有的文件；确认进程状态与 PID 后，只将该 PID 设为 `proc_set_debugged` 目标。若确实需要 trust，只处理该二进制的 CDHash，不要清空整个 trustcache。试验结束时只终止所属进程、只删除所属路径。新增的 CDHash 可能保留，应记录下来；不要清除已有 trustcache。构建脚本本身不会执行这些操作。private 引用释放结论只针对目标 ABI 的有限验证，不可推广到任意 OS 或产品进程。
 
-再現する場合は専用の試験プロセスと保有ファイルだけを対象にし、停止状態・PID を確認してその PID のみ `proc_set_debugged` の対象とする。trust が必要なときも当該バイナリの CDHash のみに限定し、trustcache 全体を clear しない。試験後の終了・削除も所有するプロセスとパスに限る。追加した CDHash は残る可能性があるため記録し、既存の trustcache は消去しない。build script 自体はこれらを実行しない。private 参照の解放は対象 ABI の限定された検証であり、任意の OS や製品プロセスに適用しない。
-
-## 専用画面 decoration の enum / PAC fixture
+## 专用页面 decoration enum / PAC fixture
 
 ```sh
 ./tests/modern-discovery/test-decoration.sh
 ./tests/modern-discovery/build-device-decoration-fixture.sh /absolute/path/to/decoration-fixture
 ```
 
-前者はホスト mock、resilient Swift mock dylib、および iOS 17 arm64e の単独コンパイルを実行する。後者は別プロセス用の未署名 arm64e executable を生成するだけで、端末への配置・署名・起動・trustcache 操作はしない。出力パスを省略すると一時ディレクトリに生成する。
+第一个脚本运行主机模拟、resilient Swift 模拟 dylib 和 iOS 17 arm64e 独立编译。第二个脚本只生成供独立进程使用的未签名 arm64e 可执行文件，不会部署、签名、启动或操作 trustcache。省略输出路径时会生成到临时目录。
 
-実機 fixture は DeviceDiscoveryUI の特定 UUID を照合し、`waiting`、`sending(0.25)`、`sent`、`cancelled`、`failed("", nil)` の enum 構築、tag と payload、value witness による破棄を試す。native picker や `decorate` は呼ばない。iOS 17.0 21A329 の独立プロセスで 5 case と終了コード 0 を確認した記録は実機ログ（`research/evidence/modern-decoration-device-enum-20261031.txt`）を、証拠と制限は [native integration](https://github.com/yyyywaiwai/AirQuick-research/blob/main/docs/notes/native-integration.md#専用画面-decoration-の独立-enum-fixtureios-170-21a329) を参照。Swift mock およびこの enum fixture は、実際の UI・進捗単位・PIN・送信・取消を確認するものではない。
+实机 fixture 会核对 DeviceDiscoveryUI 的特定 UUID，并测试 `waiting`、`sending(0.25)`、`sent`、`cancelled`、`failed("", nil)` 五种 enum 构造、tag / payload 和通过 value witness 释放的过程；不会调用 native picker 或 `decorate`。iOS 17.0 21A329 的独立进程试验记录确认五种情况和退出码 0（`research/evidence/modern-decoration-device-enum-20261031.txt`）；证据和限制见 [native integration](https://github.com/yyyywaiwai/AirQuick-research/blob/main/docs/notes/native-integration.md#专用页面-decoration-独立-enum-fixtureios-170-21a329)。Swift mock 与该 enum fixture 均不验证真实 UI、进度单位、PIN、发送或取消。
 
-予約・PIN API は main queue 専用。接続前に available な UUID・device ID・transfer ID を予約し、同じ転送の PIN は広告消失後でも設定できる。PIN は 4 桁 ASCII のみ受理し、nil は同じ transfer ID の予約だけを解除する。異なる transfer ID は予約を上書きできない。最後の browser 停止または selection-ready NO で全予約を解除する。実機 UI で PIN が十分に読めることは未検証。ログは lifecycle の状態／件数のみで PIN や端末 ID を出力しない。
+reservation / PIN API 只能在 main queue 调用。连接前预留可用 UUID、device ID 和 transfer ID；同一次传输即使广告消失后仍可写入 PIN。只接受 4 位 ASCII PIN；nil 仅能释放相同 transfer ID 的 reservation，其他 transfer ID 不能覆盖它。最后一个 browser 停止或 selection-ready 变为 NO 时会释放全部 reservation。实机 UI 中 PIN 是否足够清晰尚未验证。日志只输出生命周期状态和数量，不记录 PIN 或设备 ID。

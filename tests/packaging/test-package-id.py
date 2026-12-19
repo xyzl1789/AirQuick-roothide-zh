@@ -51,6 +51,8 @@ def fixture(tmp, name, package, doc_id, sdk=True, architecture='iphoneos-arm64',
     (tweak / 'AirQuick.dylib').write_text(f'{name}\n{link}{core}\n{loader}/usr/lib/libsubstrate.dylib\n')
     (framework / 'AirQuickCore').write_text(f'{name}\n{loader}{core}\n')
     (framework / 'Info.plist').write_text(name)
+    (framework / 'zh-Hans.lproj').mkdir()
+    (framework / 'zh-Hans.lproj/AirQuickCore.strings').write_bytes((ROOT / 'localization/AirQuickCore-zh-Hans.strings').read_bytes())
     helper = payload / 'usr/libexec/AirQuickWiFiHelper'
     helper.parent.mkdir(parents=True)
     helper.write_text(name)
@@ -63,7 +65,7 @@ def fixture(tmp, name, package, doc_id, sdk=True, architecture='iphoneos-arm64',
             progress_helper.write_text(name)
     daemon = payload / 'Library/LaunchDaemons/com.yyyywaiwai.airquick.wifi-helper.plist'
     daemon.parent.mkdir(parents=True)
-    arguments = plistlib.loads((ROOT / 'layout/Library/LaunchDaemons' / daemon.name).read_bytes())
+    arguments = plistlib.loads((ROOT / 'layout/Library/LaunchDaemons' / daemon.name).read_bytes().replace(b'@PREFIX@', b'/var/jb').replace(b'@ROOTFS@', b''))
     if roothide:
         arguments['ProgramArguments'][0] = '/usr/libexec/AirQuickWiFiHelper'
         if stale_daemon:

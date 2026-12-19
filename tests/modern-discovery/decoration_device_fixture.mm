@@ -39,7 +39,7 @@ static int RunFixture(const AQDecorationSymbols &symbols, const uint32_t *failed
         if (i == 4) { const uint64_t emptyStringBits = UINT64_C(0xe000000000000000); memcpy((uint8_t *)value + 8, &emptyStringBits, 8); }
         uint8_t expected[32]; memcpy(expected, value, 32);
         if (i >= 5 && i <= 6) {
-            NSString *message = i == 5 ? @"転送できませんでした" : @"Transfer failed with a long message";
+            NSString *message = i == 5 ? @"传输失败：目标设备暂时无法接收，稍后请重试。" : @"传输失败：较长的说明文本，用于验证内容布局";
             AQSwiftString string = symbols.bridgeString((__bridge const void *)message);
             memcpy(value, &string, sizeof(string)); memcpy(expected, &string, sizeof(string));
         }

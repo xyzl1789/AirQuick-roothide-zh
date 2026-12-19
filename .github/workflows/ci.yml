@@ -1,154 +1,186 @@
-name: CI
+name: 编译检查
 
 on:
   pull_request:
   push:
     branches: [main]
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  group: compile-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
-    if: github.event.deleted != true
-    runs-on: xcode-27
-    timeout-minutes: 90
+  compile:
+    runs-on: macos-latest
+    timeout-minutes: 120
     env:
       THEOS: ${{ github.workspace }}/.build/ci/theos
-      AQ_NEARBY_SOURCE: ${{ github.workspace }}/.build/ci/nearby
+      AQ_NEARBY_SOURCE: ${{ runner.temp }}/airquick-nearby
+      AQ_CORE_ARCHIVE: .build/ci/AirQuickCore-source.zip
+      AQ_CORE_SOURCE_DIR: .build/ci/core-zh-hans
+      AQ_CORE_DERIVED_DATA: ${{ github.workspace }}/.build/ci/core-derived
+      AQ_SOURCE_PACKAGES_DIR: ${{ github.workspace }}/.build/ci/source-packages
+      AQ_MODERN_PROGRESS_BUILD_DIR: ${{ github.workspace }}/.build/ci/modern-progress
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
           persist-credentials: false
 
-      - name: Check release version
-        if: github.ref_type == 'tag'
+      - name: Prepare macOS build tools
         run: |
-          version=$(awk -F': *' '$1=="Version"{print $2; exit}' control)
-          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "Expected tag v$version"; exit 1; }
-
-      - name: Check out Theos
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: theos/theos
-          ref: 304e0799973e8145f32e4ca2de6c747a84b758ce
-          path: .build/ci/theos
-          submodules: recursive
-          persist-credentials: false
-
-      - name: Check out RootHide Theos
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: roothide/theos
-          ref: 09a05c56b0d47aa2f1b2a9b56273fbaf6d9353c2
-          path: .build/ci/roothide-theos
-          submodules: recursive
-          persist-credentials: false
-
-      - name: Prepare toolchain and fingerprint Core
-        id: core
-        run: |
-          brew install xcodegen dpkg ldid make xz
+          if ! brew install xcodegen make xz ldid; then
+            echo "::error title=Build tools::Homebrew could not install xcodegen, make, xz and ldid"
+            exit 1
+          fi
           xcodebuild -version
-          toolchain=$({ xcodebuild -version; xcrun --sdk iphoneos --show-sdk-build-version; xcodegen --version; } | shasum -a 256 | cut -d ' ' -f 1)
-          echo "key=$toolchain-$(git -C AirQuickCore rev-parse HEAD)-$(./scripts/core-build-key.sh)" >> "$GITHUB_OUTPUT"
+          xcrun --sdk iphoneos --show-sdk-version
+          xcodegen --version
 
-      - name: Run host tests
-        run: ./scripts/test.sh
-
-      # Keep the original receipt and SwiftPM checkouts for verification and
-      # license packaging. Never restore a different Core key by prefix.
-      - name: Cache verified release framework
-        id: cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .build/core-p2p/Build/Products/Release-iphoneos/AirQuickCore.framework
-            .build/core-p2p/airquick-framework-*.sha256
-            .build/core-p2p/SourcePackages
-          key: core-v1-${{ runner.arch }}-${{ steps.core.outputs.key }}
-
-      # Fetch only the four direct submodules used by the pinned SDK verifier.
-      - name: Fetch pinned Nearby sources
-        if: steps.cache.outputs.cache-hit != 'true'
+      - name: Check out pinned Theos toolchains
         run: |
-          base=$(sed -n 's/^BASE=//p' AirQuickCore/scripts/prepare-nearby-sdk.sh)
-          [[ "$base" =~ ^[a-f0-9]{40}$ ]]
-          git init -q "$AQ_NEARBY_SOURCE"
-          cd "$AQ_NEARBY_SOURCE"
-          git fetch --depth 1 https://github.com/google/nearby.git "$base"
-          git checkout --detach FETCH_HEAD
-          git submodule update --init --depth 1 --jobs 4
-
-      - name: Build and verify rootless and RootHide DEBs
-        env:
-          AQ_REUSE_CORE: ${{ steps.cache.outputs.cache-hit == 'true' && '1' || '0' }}
-        run: |
-          version=$(awk -F': *' '$1=="Version"{print $2; exit}' control)
-          build_package() (
-            export AQ_THEOS_DATA_DIR="$RUNNER_TEMP/theos-$1" AQ_PACKAGE_DIR="$RUNNER_TEMP/dist/$1"
-            log="$RUNNER_TEMP/build-$1.log"
-            THEOS_PACKAGE_SCHEME="$1" THEOS="$2" ./scripts/build-package.sh > "$log" 2>&1 || { tail -200 "$log"; exit 1; }
-            tail -80 "$log"
-            package=$(cat "$AQ_THEOS_DATA_DIR/last_package")
-            [[ $(dpkg-deb -f "$package" Version) == "$version" ]]
-            [[ $(dpkg-deb -f "$package" Architecture) == "$3" ]]
-            cd "$AQ_PACKAGE_DIR"
-            shasum -a 256 "${package##*/}" > "${package##*/}.sha256"
-          )
-          build_package rootless "$THEOS" iphoneos-arm64
-          AQ_REUSE_CORE=1 build_package roothide "$GITHUB_WORKSPACE/.build/ci/roothide-theos" iphoneos-arm64e
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: AirQuick-rootless
-          path: ${{ runner.temp }}/dist/rootless/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: AirQuick-roothide
-          path: ${{ runner.temp }}/dist/roothide/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-
-  release:
-    needs: build
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: AirQuick-*
-          merge-multiple: true
-      - name: Publish verified assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          sha256sum -c ./*_iphoneos-arm64.deb.sha256 ./*_iphoneos-arm64e.deb.sha256
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" ./*.deb ./*.deb.sha256 --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" ./*.deb ./*.deb.sha256 --verify-tag --generate-notes
+          mkdir -p .build/ci
+          if ! git clone --recurse-submodules https://github.com/theos/theos.git .build/ci/theos; then
+            echo "::error title=Theos checkout::Could not fetch Theos"
+            exit 1
+          fi
+          if ! git -C .build/ci/theos checkout 304e0799973e8145f32e4ca2de6c747a84b758ce; then
+            echo "::error title=Theos revision::Could not select the pinned Theos revision"
+            exit 1
+          fi
+          if ! git -C .build/ci/theos submodule update --init --recursive; then
+            echo "::error title=Theos submodules::Could not populate submodules at the pinned Theos revision"
+            exit 1
+          fi
+          if ! git clone --recurse-submodules https://github.com/roothide/theos.git .build/ci/roothide-theos; then
+            echo "::error title=RootHide Theos checkout::Could not fetch RootHide Theos"
+            exit 1
+          fi
+          if ! git -C .build/ci/roothide-theos checkout 09a05c56b0d47aa2f1b2a9b56273fbaf6d9353c2; then
+            echo "::error title=RootHide Theos revision::Could not select the pinned RootHide Theos revision"
+            exit 1
+          fi
+          if ! git -C .build/ci/roothide-theos submodule update --init --recursive; then
+            echo "::error title=RootHide Theos submodules::Could not populate submodules at the pinned revision"
+            exit 1
           fi
 
-  # Ask the APT repository (https://repo.yyyywaiwai.com/) to import the
-  # release. Without the secret, its scheduled sync imports it later.
-  jbrepo:
-    needs: release
-    uses: yyyywaiwai/yyyywaiwai-jbrepo/.github/workflows/request-publish.yml@main
-    secrets:
-      token: ${{ secrets.JBREPO_DISPATCH_TOKEN }}
+      - name: Fetch and verify fixed AirQuickCore source
+        run: |
+          mkdir -p .build/ci
+          if ! curl --fail --location --retry 2 --output "$AQ_CORE_ARCHIVE" "https://github.com/yyyywaiwai/AirQuickCore/archive/f3392323a2dd6b22b4d3e4a4f4995617486ed374.zip"; then
+            echo "::error title=Core source::Could not download the fixed AirQuickCore archive"
+            exit 1
+          fi
+          expected=b54774be882a45a60efb7e43d8b4eb6426a900a252449ddef9a241154f29af30
+          actual=$(shasum -a 256 "$AQ_CORE_ARCHIVE" | awk '{print $1}')
+          echo "Expected Core archive SHA-256: $expected"
+          echo "Actual Core archive SHA-256:   $actual"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error title=Core archive hash::The downloaded archive does not match the pinned source"
+            exit 1
+          fi
+          if ! python3 scripts/prepare-core-localization.py "$AQ_CORE_ARCHIVE" "$AQ_CORE_SOURCE_DIR"; then
+            echo "::error title=Core localization source::Pinned source or Simplified Chinese patch verification failed"
+            exit 1
+          fi
+          if ! python3 scripts/prepare-core-localization.py --verify-source "$AQ_CORE_SOURCE_DIR"; then
+            echo "::error title=Core localization audit::The generated source failed its manifest, patch or strings audit"
+            exit 1
+          fi
+
+      - name: Compile AirQuickCore framework
+        run: |
+          if ! "$AQ_CORE_SOURCE_DIR/scripts/build-framework.sh"; then
+            echo "::error title=Core framework compile::AirQuickCore framework compilation or pinned dependency verification failed"
+            exit 1
+          fi
+          if ! python3 scripts/prepare-core-localization.py --verify-framework "$AQ_CORE_DERIVED_DATA/Build/Products/Release-iphoneos/AirQuickCore.framework"; then
+            echo "::error title=Core framework resources::Compiled framework is missing the verified zh-Hans strings resource"
+            exit 1
+          fi
+
+      - name: Compile Swift progress helpers
+        run: |
+          if ! ./scripts/build-modern-progress.sh; then
+            echo "::error title=Swift helper compile::The iOS 18/27 helper compile or link failed"
+            exit 1
+          fi
+
+      - name: Compile main products for rootless
+        run: |
+          log="$RUNNER_TEMP/airquick-main-rootless.log"
+          if ! THEOS_PACKAGE_SCHEME=rootless gmake -j2 all FINALPACKAGE=1 > "$log" 2>&1; then
+            tail -200 "$log"
+            echo "::error title=Rootless compile::Theos could not compile all main rootless products"
+            exit 1
+          fi
+          tail -80 "$log"
+
+      - name: Compile main products for roothide
+        run: |
+          log="$RUNNER_TEMP/airquick-main-roothide.log"
+          if ! THEOS="$GITHUB_WORKSPACE/.build/ci/roothide-theos" THEOS_PACKAGE_SCHEME=roothide gmake -j2 all FINALPACKAGE=1 > "$log" 2>&1; then
+            tail -200 "$log"
+            echo "::error title=RootHide compile::Theos could not compile all main roothide products"
+            exit 1
+          fi
+          tail -80 "$log"
+
+      - name: Compile diagnostics products for rootless
+        run: |
+          log="$RUNNER_TEMP/airquick-diagnostics-rootless.log"
+          if ! gmake -C diagnostics -j2 all FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless _THEOS_LOCAL_DATA_DIR="$GITHUB_WORKSPACE/.build/ci/diagnostics-rootless" > "$log" 2>&1; then
+            tail -200 "$log"
+            echo "::error title=Diagnostics rootless compile::Theos could not compile all diagnostics rootless products"
+            exit 1
+          fi
+          tail -80 "$log"
+
+      - name: Compile diagnostics products for roothide
+        run: |
+          log="$RUNNER_TEMP/airquick-diagnostics-roothide.log"
+          if ! THEOS="$GITHUB_WORKSPACE/.build/ci/roothide-theos" gmake -C diagnostics -j2 all FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide _THEOS_LOCAL_DATA_DIR="$GITHUB_WORKSPACE/.build/ci/diagnostics-roothide" > "$log" 2>&1; then
+            tail -200 "$log"
+            echo "::error title=Diagnostics roothide compile::Theos could not compile all diagnostics roothide products"
+            exit 1
+          fi
+          tail -80 "$log"
+
+      - name: Run packaging-safe fixtures
+        run: |
+          if ! python3 tests/packaging/test-postinst.py; then
+            echo "::error title=Maintenance script fixture::Mocked install/uninstall lifecycle checks failed"
+            exit 1
+          fi
+          if ! python3 tests/packaging/test-icons.py; then
+            echo "::error title=Icon fixture::Package and preference icon checks failed"
+            exit 1
+          fi
+          if ! git diff --check; then
+            echo "::error title=Whitespace check::The worktree contains whitespace errors"
+            exit 1
+          fi
+
+      - name: Confirm no Debian package was produced
+        if: always()
+        run: |
+          if find . -type f -name '*.deb' -print -quit | grep -q .; then
+            echo "::error title=Compile-only boundary::A .deb was unexpectedly created"
+            exit 1
+          fi
+          echo "Compile-only job produced no Debian package."
+
+      - name: Upload compiler logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: airquick-compile-logs
+          path: |
+            ${{ runner.temp }}/airquick-*.log
+            ${{ github.workspace }}/.build/ci/core-derived/airquick-xcodebuild.log
+          if-no-files-found: warn
+          retention-days: 14

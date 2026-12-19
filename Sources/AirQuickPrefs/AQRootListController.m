@@ -14,7 +14,10 @@ static UIFont *AQRoundedFont(CGFloat size, UIFontWeight weight) {
 }
 
 NSString *AQLocalizedString(NSString *key) {
-    return [[NSBundle bundleForClass:AQRootListController.class] localizedStringForKey:key value:key table:@"Root"];
+    NSBundle *bundle = [NSBundle bundleForClass:AQRootListController.class];
+    NSString *path = [bundle pathForResource:@"zh-Hans" ofType:@"lproj"];
+    NSBundle *chineseBundle = path ? [NSBundle bundleWithPath:path] : bundle;
+    return [chineseBundle localizedStringForKey:key value:key table:@"Root"];
 }
 
 // Root.plist keeps the English strings. Localize them here so the result does not depend on which
@@ -99,7 +102,7 @@ static void AQLocalizeSpecifiers(NSArray<PSSpecifier *> *specifiers) {
     titleLabel.numberOfLines = 1;
 
     NSString *version = [self aq_versionString];
-    NSString *subtitle = version.length > 0 ? [version stringByAppendingString:@"  \u00B7  by yyyywaiwai"] : @"by yyyywaiwai";
+    NSString *subtitle = version.length > 0 ? [version stringByAppendingString:@"  \u00B7  作者：yyyywaiwai"] : @"作者：yyyywaiwai";
     UILabel *subtitleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     subtitleLabel.text = subtitle;
     subtitleLabel.font = AQRoundedFont(15.0, UIFontWeightMedium);

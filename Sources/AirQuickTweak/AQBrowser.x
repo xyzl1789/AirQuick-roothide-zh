@@ -301,7 +301,7 @@ static BOOL AQHandleNodeSend(AQBrowserNode *node, id bundleID, id sessionID, id 
         }
         NSArray<NSURL *> *urls = AQValidatedURLs(snapshot);
         if (!urls) {
-            node.secondaryName = @"送信できない項目です";
+            node.secondaryName = @"无法发送此项目";
             AQUpdateBrowser(state.browser);
             return;
         }
@@ -469,12 +469,12 @@ static void AQInstallBrowser(void) {
                     [status isEqual:@"finished"] ? 6 : [status isEqual:@"cancelled"] ? 4 : [status isEqual:@"failed"] ? 5 : -1;
                 if (sendState >= 0) [progress setSf_transferState:sendState];
             }
-            if ([status isEqual:@"waiting"] && [event[@"pin"] isKindOfClass:NSString.class]) node.secondaryName = [@"PIN: " stringByAppendingString:event[@"pin"]];
-            else if ([status isEqual:@"connecting"]) node.secondaryName = @"接続中";
-            else if ([status isEqual:@"sending"]) node.secondaryName = @"送信中";
-            else if ([status isEqual:@"finished"]) node.secondaryName = @"送信済み";
-            else if ([status isEqual:@"failed"]) node.secondaryName = @"送信失敗";
-            else if ([status isEqual:@"cancelled"]) node.secondaryName = @"キャンセル済み";
+            if ([status isEqual:@"waiting"] && [event[@"pin"] isKindOfClass:NSString.class]) node.secondaryName = [@"验证码：" stringByAppendingString:event[@"pin"]];
+            else if ([status isEqual:@"connecting"]) node.secondaryName = @"正在连接";
+            else if ([status isEqual:@"sending"]) node.secondaryName = @"正在发送";
+            else if ([status isEqual:@"finished"]) node.secondaryName = @"已发送";
+            else if ([status isEqual:@"failed"]) node.secondaryName = @"发送失败";
+            else if ([status isEqual:@"cancelled"]) node.secondaryName = @"已取消";
             if ([status isEqual:@"finished"] || [status isEqual:@"failed"] || [status isEqual:@"cancelled"]) {
                 [AQBrowserTransfers removeObjectForKey:identifier];
                 if ([state.transferID isEqual:identifier]) state.transferID = nil;
