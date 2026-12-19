@@ -14,15 +14,26 @@ case "$package_id" in
   dev.airquick) [[ $legacy == 1 ]] || { echo 'Old package ID requires --legacy' >&2; exit 1; } ;;
   *) echo "Unexpected package ID: $package_id" >&2; exit 1 ;;
 esac
-doc="var/jb/usr/share/doc/$package_id"
-[[ $(dpkg-deb -f "$package" Architecture) == iphoneos-arm64 ]] || { echo 'Unexpected package architecture' >&2; exit 1; }
+architecture=$(dpkg-deb -f "$package" Architecture)
+case "$architecture" in
+  iphoneos-arm64) prefix=var/jb/; loader=/var/jb ;;
+  iphoneos-arm64e) prefix=''; loader=@loader_path/.jbroot ;;
+  *) echo "Unexpected package architecture: $architecture" >&2; exit 1 ;;
+esac
 contents=$(dpkg-deb -c "$package")
-paths=$(awk '{print $NF}' <<< "$contents" | sed "s|^\./||")
+paths=$(awk '{print $NF}' <<< "$contents" | sed 's|^\./||')
+if [[ $architecture == iphoneos-arm64e ]] && grep -Eq '^var/jb(/|$)' <<< "$paths"; then
+  echo 'RootHide package contains a rootless installation tree' >&2; exit 1
+fi
+doc="usr/share/doc/$package_id"
+tweak=Library/MobileSubstrate/DynamicLibraries/AirQuick
+core=Library/Frameworks/AirQuickCore.framework/AirQuickCore
+daemon=Library/LaunchDaemons/com.yyyywaiwai.airquick.wifi-helper.plist
 required=(
-  var/jb/Library/MobileSubstrate/DynamicLibraries/AirQuick.dylib
-  var/jb/Library/MobileSubstrate/DynamicLibraries/AirQuick.plist
-  var/jb/Library/Frameworks/AirQuickCore.framework/AirQuickCore
-  var/jb/Library/Frameworks/AirQuickCore.framework/Info.plist
+  "$tweak.dylib"
+  "$tweak.plist"
+  "$core"
+  Library/Frameworks/AirQuickCore.framework/Info.plist
   "$doc/THIRD_PARTY_NOTICES.md"
   "$doc/NearDrop-UNLICENSE"
   "$doc/SwiftProtobuf-LICENSE"
@@ -45,18 +56,18 @@ if [[ $legacy == 0 ]]; then
   )
 fi
 if [[ $version != 0.1.0 && $version != 0.1.1 ]]; then
-  required+=(var/jb/usr/libexec/AirQuickWiFiHelper var/jb/Library/LaunchDaemons/com.yyyywaiwai.airquick.wifi-helper.plist)
+  required+=(usr/libexec/AirQuickWiFiHelper "$daemon")
 fi
 if [[ $package_id == com.yyyywaiwai.airquick ]] && dpkg --compare-versions "$version" ge 0.1.15; then
-  required+=(var/jb/usr/libexec/AirQuickBLEPermission)
+  required+=(usr/libexec/AirQuickBLEPermission)
 fi
-preferences=var/jb/Library/PreferenceLoader/Preferences/AirQuick.plist
+preferences=Library/PreferenceLoader/Preferences/AirQuick.plist
 icon=$(dpkg-deb -f "$package" Icon)
 if [[ -n $icon ]]; then
-  [[ $icon == file:///var/jb/Library/PreferenceLoader/Preferences/AirQuick@3x.png ]] || { echo 'Unexpected package icon' >&2; exit 1; }
-  required+=(var/jb/Library/PreferenceLoader/Preferences/AirQuick.png
-             var/jb/Library/PreferenceLoader/Preferences/AirQuick@2x.png
-             var/jb/Library/PreferenceLoader/Preferences/AirQuick@3x.png)
+  [[ $icon == "file:///${prefix}Library/PreferenceLoader/Preferences/AirQuick@3x.png" ]] || { echo 'Unexpected package icon' >&2; exit 1; }
+  required+=(Library/PreferenceLoader/Preferences/AirQuick.png
+             Library/PreferenceLoader/Preferences/AirQuick@2x.png
+             Library/PreferenceLoader/Preferences/AirQuick@3x.png)
 fi
 check_preferences=0
 check_prefs_bundle=0
@@ -66,7 +77,7 @@ if [[ $package_id == com.yyyywaiwai.airquick ]] && dpkg --compare-versions "$ver
   dpkg-deb -f "$package" Depends | grep -Eq '(^|,)[[:space:]]*preferenceloader([[:space:]]*\([^)]*\))?[[:space:]]*(,|$)' || { echo 'Missing preferenceloader dependency' >&2; exit 1; }
   if dpkg --compare-versions "$version" ge 0.1.15; then
     check_prefs_bundle=1
-    prefs_bundle=var/jb/Library/PreferenceBundles/AirQuickPrefs.bundle
+    prefs_bundle=Library/PreferenceBundles/AirQuickPrefs.bundle
     required+=(
       "$prefs_bundle/AirQuickPrefs"
       "$prefs_bundle/Info.plist"
@@ -85,20 +96,40 @@ if [[ $package_id == com.yyyywaiwai.airquick ]] && dpkg --compare-versions "$ver
 fi
 progress_helpers=()
 if [[ $package_id == com.yyyywaiwai.airquick ]] && dpkg --compare-versions "$version" ge 0.1.7; then
-  progress_helpers=(var/jb/usr/lib/AirQuickModernProgress18.dylib var/jb/usr/lib/AirQuickModernProgress27.dylib)
+  progress_helpers=(usr/lib/AirQuickModernProgress18.dylib usr/lib/AirQuickModernProgress27.dylib)
   required+=("${progress_helpers[@]}")
 fi
 for file in "${required[@]}"; do
-  grep -Fxq "$file" <<< "$paths" || { echo "Missing: $file" >&2; exit 1; }
+  grep -Fxq "$prefix$file" <<< "$paths" || { echo "Missing: $file" >&2; exit 1; }
 done
-plist=$(mktemp "${TMPDIR:-/tmp}/airquick-plist.XXXXXX")
-trap 'rm -f "$plist"' EXIT
-plist_path=$(awk '{print $NF}' <<< "$contents" | grep -E '^(\./)?var/jb/Library/MobileSubstrate/DynamicLibraries/AirQuick[.]plist$')
-dpkg-deb --fsys-tarfile "$package" | tar -xOf - "$plist_path" > "$plist"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/airquick-package.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+# Decompress once and read only the requested entries, without unpacking the tree.
+dpkg-deb --fsys-tarfile "$package" > "$tmp/data.tar"
+plist="$tmp/entry"
+read_entry() {
+  local member
+  member=$(awk -v file="$prefix$1" '$NF == file || $NF == "./" file {print $NF}' <<< "$contents")
+  tar -xOf "$tmp/data.tar" "$member" > "$plist"
+}
+if [[ $architecture == iphoneos-arm64e ]]; then
+  dpkg-deb -e "$package" "$tmp/control"
+  for script in postinst prerm; do
+    [[ -x "$tmp/control/$script" ]] || { echo "Missing executable: $script" >&2; exit 1; }
+    if grep -Fq '/var/jb/' "$tmp/control/$script"; then
+      echo "Rootless path in $script" >&2; exit 1
+    fi
+  done
+fi
+if [[ $version != 0.1.0 && $version != 0.1.1 ]]; then
+  read_entry "$daemon"
+  [[ $(plutil -extract ProgramArguments raw -expect array -o - "$plist") == 1 &&
+     $(plutil -extract ProgramArguments.0 raw -o - "$plist") == "/${prefix}usr/libexec/AirQuickWiFiHelper" ]] || { echo 'Unexpected Wi-Fi helper path' >&2; exit 1; }
+fi
+read_entry "$tweak.plist"
 [[ $(plutil -extract Filter json -o - "$plist") == '{"Executables":["sharingd","AirDrop"]}' ]] || { echo "Unexpected tweak filter" >&2; exit 1; }
 if [[ $check_preferences == 1 ]]; then
-  archive_path=$(awk '{print $NF}' <<< "$contents" | grep -E "^(\./)?$preferences$")
-  dpkg-deb --fsys-tarfile "$package" | tar -xOf - "$archive_path" > "$plist"
+  read_entry "$preferences"
   if [[ -n $icon ]]; then
     [[ $(plutil -extract entry.icon raw -o - "$plist") == AirQuick.png ]] || { echo 'Unexpected PreferenceLoader icon' >&2; exit 1; }
   fi
@@ -108,13 +139,11 @@ if [[ $check_preferences == 1 ]]; then
     [[ $(plutil -extract entry.bundle raw -o - "$plist") == AirQuickPrefs &&
        $(plutil -extract entry.detail raw -o - "$plist") == AQRootListController &&
        $(plutil -extract entry.isController raw -expect bool -o - "$plist") == true ]] || { echo 'Unexpected PreferenceBundle entry' >&2; exit 1; }
-    archive_path=$(awk '{print $NF}' <<< "$contents" | grep -E "^(\./)?$prefs_bundle/Info[.]plist$")
-    dpkg-deb --fsys-tarfile "$package" | tar -xOf - "$archive_path" > "$plist"
+    read_entry "$prefs_bundle/Info.plist"
     [[ $(plutil -extract CFBundleExecutable raw -o - "$plist") == AirQuickPrefs &&
        $(plutil -extract NSPrincipalClass raw -o - "$plist") == AQRootListController &&
        $(plutil -extract CFBundleShortVersionString raw -o - "$plist") == "$version" ]] || { echo 'Unexpected PreferenceBundle Info.plist' >&2; exit 1; }
-    archive_path=$(awk '{print $NF}' <<< "$contents" | grep -E "^(\./)?$prefs_bundle/Root[.]plist$")
-    dpkg-deb --fsys-tarfile "$package" | tar -xOf - "$archive_path" > "$plist"
+    read_entry "$prefs_bundle/Root.plist"
     item_count=$(plutil -extract items raw -expect array -o - "$plist") && [[ $item_count =~ ^[1-9][0-9]*$ ]] || { echo 'Unexpected third-party licenses link' >&2; exit 1; }
     for ((item = 0; item < item_count; item++)); do
       if [[ $(plutil -extract "items.$item.cell" raw -expect string -o - "$plist" 2>/dev/null) == PSLinkCell &&
@@ -146,26 +175,31 @@ if [[ $check_preferences == 1 ]]; then
      $(plutil -extract items.1.PostNotification raw -o - "$plist") == com.yyyywaiwai.airquick/preferences-changed ]] || { echo 'Unexpected PreferenceLoader settings' >&2; exit 1; }
 fi
 dual_arch_binaries=(
-  var/jb/Library/MobileSubstrate/DynamicLibraries/AirQuick.dylib
-  var/jb/Library/Frameworks/AirQuickCore.framework/AirQuickCore
+  "$tweak.dylib"
+  "$core"
   ${progress_helpers[@]+"${progress_helpers[@]}"}
 )
 if [[ $check_prefs_bundle == 1 ]]; then
   dual_arch_binaries+=("$prefs_bundle/AirQuickPrefs")
 fi
 for file in "${dual_arch_binaries[@]}"; do
-  archive_path=$(awk '{print $NF}' <<< "$contents" | grep -E "^(\./)?$file$")
-  dpkg-deb --fsys-tarfile "$package" | tar -xOf - "$archive_path" > "$plist"
+  read_entry "$file"
   archs=(arm64e)
   [[ $legacy == 1 ]] || archs+=(arm64)
   for arch in "${archs[@]}"; do
     xcrun lipo -verify_arch "$arch" "$plist" || { echo "Missing $arch: $file" >&2; exit 1; }
+    if [[ $legacy == 0 && ( $file == "$tweak.dylib" || $file == "$core" ) ]]; then
+      links=$(xcrun otool -arch "$arch" -L "$plist" | awk '{print $1}')
+      grep -Fxq "$loader/$core" <<< "$links" || { echo "Wrong Core link: $file ($arch)" >&2; exit 1; }
+      if [[ $architecture == iphoneos-arm64e && $file == "$tweak.dylib" ]]; then
+        grep -Fxq "$loader/usr/lib/libsubstrate.dylib" <<< "$links" || { echo "Wrong RootHide substrate link ($arch)" >&2; exit 1; }
+      fi
+    fi
   done
 done
 if [[ $package_id == com.yyyywaiwai.airquick ]] && dpkg --compare-versions "$version" ge 0.1.15; then
-  file=var/jb/usr/libexec/AirQuickBLEPermission
-  archive_path=$(awk '{print $NF}' <<< "$contents" | grep -E "^(\./)?$file$")
-  dpkg-deb --fsys-tarfile "$package" | tar -xOf - "$archive_path" > "$plist"
+  file=usr/libexec/AirQuickBLEPermission
+  read_entry "$file"
   xcrun lipo -verify_arch arm64 "$plist" || { echo "Missing arm64: $file" >&2; exit 1; }
 fi
 printf '%s\n' "$contents"

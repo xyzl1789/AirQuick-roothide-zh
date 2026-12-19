@@ -43,6 +43,15 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Check out RootHide Theos
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: roothide/theos
+          ref: 09a05c56b0d47aa2f1b2a9b56273fbaf6d9353c2
+          path: .build/ci/roothide-theos
+          submodules: recursive
+          persist-credentials: false
+
       - name: Prepare toolchain and fingerprint Core
         id: core
         run: |
@@ -78,24 +87,37 @@ jobs:
           git checkout --detach FETCH_HEAD
           git submodule update --init --depth 1 --jobs 4
 
-      - name: Build and verify rootless DEB
+      - name: Build and verify rootless and RootHide DEBs
         env:
           AQ_REUSE_CORE: ${{ steps.cache.outputs.cache-hit == 'true' && '1' || '0' }}
-          AQ_PACKAGE_DIR: ${{ runner.temp }}/dist
         run: |
-          log="$RUNNER_TEMP/build-package.log"
-          ./scripts/build-package.sh > "$log" 2>&1 || { tail -200 "$log"; exit 1; }
-          tail -80 "$log"
-          package=$(cat .theos/last_package)
-          version=$(dpkg-deb -f "$package" Version)
-          [[ "$version" == "$(awk -F': *' '$1=="Version"{print $2; exit}' control)" ]]
-          cd "$AQ_PACKAGE_DIR"
-          shasum -a 256 "${package##*/}" > "${package##*/}.sha256"
+          version=$(awk -F': *' '$1=="Version"{print $2; exit}' control)
+          build_package() (
+            export AQ_THEOS_DATA_DIR="$RUNNER_TEMP/theos-$1" AQ_PACKAGE_DIR="$RUNNER_TEMP/dist/$1"
+            log="$RUNNER_TEMP/build-$1.log"
+            THEOS_PACKAGE_SCHEME="$1" THEOS="$2" ./scripts/build-package.sh > "$log" 2>&1 || { tail -200 "$log"; exit 1; }
+            tail -80 "$log"
+            package=$(cat "$AQ_THEOS_DATA_DIR/last_package")
+            [[ $(dpkg-deb -f "$package" Version) == "$version" ]]
+            [[ $(dpkg-deb -f "$package" Architecture) == "$3" ]]
+            cd "$AQ_PACKAGE_DIR"
+            shasum -a 256 "${package##*/}" > "${package##*/}.sha256"
+          )
+          build_package rootless "$THEOS" iphoneos-arm64
+          AQ_REUSE_CORE=1 build_package roothide "$GITHUB_WORKSPACE/.build/ci/roothide-theos" iphoneos-arm64e
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: AirQuick-rootless
-          path: ${{ runner.temp }}/dist/
+          path: ${{ runner.temp }}/dist/rootless/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: AirQuick-roothide
+          path: ${{ runner.temp }}/dist/roothide/
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -109,13 +131,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: AirQuick-rootless
+          pattern: AirQuick-*
+          merge-multiple: true
       - name: Publish verified assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          sha256sum -c ./*.deb.sha256
+          sha256sum -c ./*_iphoneos-arm64.deb.sha256 ./*_iphoneos-arm64e.deb.sha256
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" ./*.deb ./*.deb.sha256 --clobber
           else

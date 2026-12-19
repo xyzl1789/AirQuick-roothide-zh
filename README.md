@@ -2,7 +2,7 @@
 
 English | [日本語](README.ja.md)
 
-AirQuick is a tweak for rootless jailbroken iOS that lets the stock AirDrop sheet send files to and receive files from Android devices over Quick Share, alongside normal AirDrop with Apple devices. It is injected into `sharingd` and `AirDrop` and adds no new buttons or screens to the share sheet.
+AirQuick is a tweak for iOS devices with a rootless or RootHide jailbreak that lets the stock AirDrop sheet send files to and receive files from Android devices over Quick Share, alongside normal AirDrop with Apple devices. It is injected into `sharingd` and `AirDrop` and adds no new buttons or screens to the share sheet.
 
 Transfers, save locations, stock UI behavior and device stability still have unresolved issues. Back up your data and make sure you know how to remove the package before installing.
 
@@ -214,11 +214,11 @@ On an iPhone 12 mini (iOS 17.0), it was confirmed that Everyone is kept for more
 
 ## Requirements
 
-- A rootless jailbreak; the package architecture is `iphoneos-arm64`.
+- A rootless or RootHide jailbreak that can load tweaks into both `sharingd` and `AirDrop`.
 - iOS 15.0 or later, on arm64 or arm64e.
 - Package dependencies: `mobilesubstrate` (a Substrate-compatible hooking library), `preferenceloader`, `ldid`.
 
-Verified on real devices: iPhone 12 mini (iOS 17.0) and iPhone 6s (iOS 15.8.8). Sending and receiving on iOS 16, 18, 26 and 27 devices has not been verified.
+The RootHide build has not been tested on hardware. Verified rootless devices: iPhone 12 mini (iOS 17.0) and iPhone 6s (iOS 15.8.8). Sending and receiving on iOS 16, 18, 26 and 27 devices has not been verified.
 
 ## Install
 
@@ -227,7 +227,10 @@ Add the repository `https://repo.yyyywaiwai.com/` to Sileo or Zebra and install 
 - On the device, open [repo.yyyywaiwai.com](https://repo.yyyywaiwai.com/) and tap **Add to Sileo**. For Zebra, choose **Add to Zebra** from the ▼ next to it.
 - Or open the Sources tab in Sileo or Zebra, tap **+** and enter `https://repo.yyyywaiwai.com/`.
 
-You can also download `com.yyyywaiwai.airquick_<version>_iphoneos-arm64.deb` from the [Releases](https://github.com/yyyywaiwai/AirQuickTweak/releases) page and install it with Sileo, Zebra, Filza or `dpkg -i`.
+For manual installation from [Releases](https://github.com/yyyywaiwai/AirQuickTweak/releases), match the DEB to the output of `dpkg --print-architecture` on the device, not its CPU:
+
+- rootless: `com.yyyywaiwai.airquick_<version>_iphoneos-arm64.deb`
+- RootHide: `com.yyyywaiwai.airquick_<version>_iphoneos-arm64e.deb`
 
 Installing or updating terminates `sharingd` and `AirDrop` so the new version loads; no respring or reboot is needed. An in-progress share is interrupted, so install when nothing is transferring.
 
@@ -249,7 +252,7 @@ Open Settings → AirQuick. The page follows the iOS language (English, Japanese
 
 - **Disable 10min restrictions** (default off) — while on, choosing Everyone is not reverted after 10 minutes. The switch does not switch to Everyone by itself, and manual changes to Receiving Off / Contacts Only still apply. When turned off, the stock limit resumes from the original Everyone selection time. **While this is on, nearby devices can keep discovering the iPhone until you change the receiving setting.**
 - **Quick Share device name** — the name used for Quick Share only; AirDrop and the system device name are unchanged. Up to 100 UTF-8 bytes without control characters; a blank or invalid name uses the system device name. Changes apply when no transfer is in progress.
-- **Licenses** — at the bottom of the page. It opens a page with the AirQuick AGPLv3 license text and the third-party notices and licenses, read from the license files that the package installs under `/var/jb/usr/share/doc/com.yyyywaiwai.airquick/`.
+- **Licenses** — at the bottom of the page. It opens a page with the AirQuick AGPLv3 license text and the third-party notices and licenses, read from the license files that the package installs under `<jbroot>/usr/share/doc/com.yyyywaiwai.airquick/`.
 
 ## Limitations
 
@@ -286,6 +289,12 @@ cd AirQuickTweak
 
 The script prepares and verifies the pinned Nearby source, builds the core framework and the tweak, and checks the `.deb`. It uses `gmake` when available; override with `AQ_MAKE`. The package path is recorded in `.theos/last_package`.
 
+The default is rootless. For RootHide, check out [RootHide Theos](https://github.com/roothide/theos) with its submodules and run the following. `AQ_REUSE_CORE=1` reuses Core only after verifying the build inputs and hashes.
+
+```sh
+THEOS="$HOME/roothide-theos" THEOS_PACKAGE_SCHEME=roothide AQ_REUSE_CORE=1 ./scripts/build-package.sh
+```
+
 Install over USB SSH (`iproxy` in another terminal):
 
 ```sh
@@ -311,4 +320,4 @@ Other entry points:
 
 Original work in AirQuickTweak is licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0-only)](LICENSE). Third-party code and assets retain their respective licenses.
 
-See [THIRD_PARTY_NOTICES.md](https://github.com/yyyywaiwai/AirQuickCore/blob/main/THIRD_PARTY_NOTICES.md); the binary package also ships the license texts under `/var/jb/usr/share/doc/com.yyyywaiwai.airquick/`, and the same files can be read on the device in Settings → AirQuick → Licenses. Quick Share and AirDrop are trademarks of their respective owners; this project is not affiliated with Google or Apple.
+See [THIRD_PARTY_NOTICES.md](https://github.com/yyyywaiwai/AirQuickCore/blob/main/THIRD_PARTY_NOTICES.md); the binary package also ships the license texts under `<jbroot>/usr/share/doc/com.yyyywaiwai.airquick/`, and the same files can be read on the device in Settings → AirQuick → Licenses. Quick Share and AirDrop are trademarks of their respective owners; this project is not affiliated with Google or Apple.

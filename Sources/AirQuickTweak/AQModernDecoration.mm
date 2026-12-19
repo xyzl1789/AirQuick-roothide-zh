@@ -1,4 +1,5 @@
 #import "AQModernDecoration.h"
+#import "../AQPackagePath.h"
 #import <dlfcn.h>
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
@@ -46,7 +47,8 @@ static void AQResolveNewProgress(void) {
         NSString *version = [path isEqualToString:@"/System/Library/PrivateFrameworks/DeviceDiscoveryUI.framework/DeviceDiscoveryUI"] ? @"18" :
             [path isEqualToString:@"/System/Library/Frameworks/DeviceDiscoveryUI.framework/DeviceDiscoveryUI"] ? @"27" : nil;
         if (!version) return;
-        NSString *helper = [NSString stringWithFormat:@"/var/jb/usr/lib/AirQuickModernProgress%@.dylib", version];
+        NSString *helper = [AQPackagePath(@"/usr/lib") stringByAppendingPathComponent:
+            [NSString stringWithFormat:@"AirQuickModernProgress%@.dylib", version]];
         void *h = dlopen(helper.UTF8String, RTLD_NOW | RTLD_LOCAL);
         if (!h) return;
         AQNativeProgress = (AQNativeProgressFn *)dlsym(h, "AQModernRenderNative18");

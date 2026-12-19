@@ -24,38 +24,53 @@ def fixture(tmp, name, package, doc_id, sdk=True, architecture='iphoneos-arm64',
             icons=False, missing_icon=False, ble_helper=True, preferences_icon='AirQuick.png', preferences_name_key='QuickShareDeviceName',
             preferences_auto_caps='none', preferences_name_label='', preferences_pop_on_return=True,
             prefs_bundle=True, prefs_bundle_version=None, prefs_localizations=('en', 'ja', 'zh-Hans'),
-            prefs_license_link='last'):
+            prefs_license_link='last', roothide=False, stale_daemon=False, stale_script=False, stale_link=False):
     root = tmp / name
     control = root / 'DEBIAN/control'
     control.parent.mkdir(parents=True)
     depends = 'Depends: preferenceloader\n' if preferences_dependency and package == NEW else ''
-    icon = 'Icon: file:///var/jb/Library/PreferenceLoader/Preferences/AirQuick@3x.png\n' if icons else ''
+    prefix = '' if roothide else 'var/jb/'
+    icon = f'Icon: file:///{prefix}Library/PreferenceLoader/Preferences/AirQuick@3x.png\n' if icons else ''
     control.write_text(f'Package: {package}\nVersion: {version}\nArchitecture: {architecture}\n'
                        f'Maintainer: test <test@example.invalid>\nDescription: test\n{depends}{icon}{relations}')
-    tweak = root / 'var/jb/Library/MobileSubstrate/DynamicLibraries'
-    framework = root / 'var/jb/Library/Frameworks/AirQuickCore.framework'
-    docs = root / 'var/jb/usr/share/doc' / doc_id
+    payload = root / prefix
+    if roothide:
+        for script in ('postinst', 'prerm'):
+            target = control.parent / script
+            target.write_text('#!/bin/sh\n# ' + ('/var/jb/' if stale_script else '/') + 'usr/libexec/\n')
+            target.chmod(0o755)
+    tweak = payload / 'Library/MobileSubstrate/DynamicLibraries'
+    framework = payload / 'Library/Frameworks/AirQuickCore.framework'
+    docs = payload / 'usr/share/doc' / doc_id
     for directory in (tweak, framework, docs):
         directory.mkdir(parents=True)
     (tweak / 'AirQuick.plist').write_bytes(plistlib.dumps({'Filter': {'Executables': ['sharingd', 'AirDrop']}}))
-    (tweak / 'AirQuick.dylib').write_text(name)
-    (framework / 'AirQuickCore').write_text(name)
+    loader = '@loader_path/.jbroot' if roothide else '/var/jb'
+    core = '/Library/Frameworks/AirQuickCore.framework/AirQuickCore'
+    link = '/var/jb' if stale_link else loader
+    (tweak / 'AirQuick.dylib').write_text(f'{name}\n{link}{core}\n{loader}/usr/lib/libsubstrate.dylib\n')
+    (framework / 'AirQuickCore').write_text(f'{name}\n{loader}{core}\n')
     (framework / 'Info.plist').write_text(name)
-    helper = root / 'var/jb/usr/libexec/AirQuickWiFiHelper'
+    helper = payload / 'usr/libexec/AirQuickWiFiHelper'
     helper.parent.mkdir(parents=True)
     helper.write_text(name)
     if ble_helper:
         (helper.parent / 'AirQuickBLEPermission').write_text(name)
     if progress:
         for version_number in (18, 27):
-            progress_helper = root / f'var/jb/usr/lib/AirQuickModernProgress{version_number}.dylib'
+            progress_helper = payload / f'usr/lib/AirQuickModernProgress{version_number}.dylib'
             progress_helper.parent.mkdir(parents=True, exist_ok=True)
             progress_helper.write_text(name)
-    daemon = root / 'var/jb/Library/LaunchDaemons/com.yyyywaiwai.airquick.wifi-helper.plist'
+    daemon = payload / 'Library/LaunchDaemons/com.yyyywaiwai.airquick.wifi-helper.plist'
     daemon.parent.mkdir(parents=True)
-    daemon.write_bytes((ROOT / 'layout/Library/LaunchDaemons/com.yyyywaiwai.airquick.wifi-helper.plist').read_bytes())
+    arguments = plistlib.loads((ROOT / 'layout/Library/LaunchDaemons' / daemon.name).read_bytes())
+    if roothide:
+        arguments['ProgramArguments'][0] = '/usr/libexec/AirQuickWiFiHelper'
+        if stale_daemon:
+            arguments['ProgramArguments'].append('/var/jb/usr/libexec/AirQuickWiFiHelper')
+    daemon.write_bytes(plistlib.dumps(arguments))
     if preferences:
-        settings = root / 'var/jb/Library/PreferenceLoader/Preferences/AirQuick.plist'
+        settings = payload / 'Library/PreferenceLoader/Preferences/AirQuick.plist'
         settings.parent.mkdir(parents=True)
         entry_values = plistlib.loads((ROOT / 'layout/Library/PreferenceLoader/Preferences/AirQuick.plist').read_bytes())
         root_values = plistlib.loads((ROOT / 'Sources/AirQuickPrefs/Resources/Root.plist').read_bytes())
@@ -68,7 +83,7 @@ def fixture(tmp, name, package, doc_id, sdk=True, architecture='iphoneos-arm64',
             root_values['items'][3]['textFieldShouldPopOnReturn'] = preferences_pop_on_return
         if prefs_bundle:
             settings.write_bytes(plistlib.dumps(entry_values))
-            bundle = root / 'var/jb/Library/PreferenceBundles/AirQuickPrefs.bundle'
+            bundle = payload / 'Library/PreferenceBundles/AirQuickPrefs.bundle'
             bundle.mkdir(parents=True)
             (bundle / 'AirQuickPrefs').write_text(name)
             info_values = plistlib.loads((ROOT / 'Sources/AirQuickPrefs/Resources/Info.plist').read_bytes())
@@ -98,7 +113,7 @@ def fixture(tmp, name, package, doc_id, sdk=True, architecture='iphoneos-arm64',
         for filename in ('AirQuick.png', 'AirQuick@2x.png', 'AirQuick@3x.png'):
             if missing_icon and filename == 'AirQuick@3x.png':
                 continue
-            destination = root / 'var/jb/Library/PreferenceLoader/Preferences' / filename
+            destination = payload / 'Library/PreferenceLoader/Preferences' / filename
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes((ROOT / 'layout/Library/PreferenceLoader/Preferences' / filename).read_bytes())
     for license_name in BASE_LICENSES + (SDK_LICENSES if sdk else []):
@@ -115,10 +130,27 @@ def main():
         bin_dir = tmp / 'bin'
         bin_dir.mkdir()
         xcrun = bin_dir / 'xcrun'
-        xcrun.write_text('#!/bin/sh\n[ "$1" = lipo ] && [ "$2" = -verify_arch ] && [ "$3" != "${AQ_FIXTURE_REJECT_ARCH:-}" ] && { [ "$3" = arm64e ] || [ "$3" = arm64 ]; } && [ -f "$4" ]\n')
+        xcrun.write_text('''#!/bin/sh
+if [ "$1" = otool ]; then
+    tail -n +2 "$5"
+    exit
+fi
+[ "$1" = lipo ] && [ "$2" = -verify_arch ] && [ "$3" != "${AQ_FIXTURE_REJECT_ARCH:-}" ] && { [ "$3" = arm64e ] || [ "$3" = arm64 ]; } && [ -f "$4" ]
+''')
         xcrun.chmod(0o755)
         env = {**os.environ, 'PATH': f'{bin_dir}{os.pathsep}{os.environ["PATH"]}'}
         new = fixture(tmp, 'new', NEW, NEW, icons=True)
+        for name, options, expected in [
+            ('roothide', {'roothide': True}, True),
+            ('relabeled-rootless', {}, False),
+            ('rootless-daemon', {'roothide': True, 'stale_daemon': True}, False),
+            ('rootless-script', {'roothide': True, 'stale_script': True}, False),
+            ('rootless-link', {'roothide': True, 'stale_link': True}, False),
+        ]:
+            deb = fixture(tmp, name, NEW, NEW, architecture='iphoneos-arm64e', icons=True, **options)
+            result = run(str(ROOT / 'scripts/check-package.sh'), str(deb), env=env)
+            assert (result.returncode == 0) == expected, (name, result.stderr)
+        print('RootHide layout, scripts, helper path and Core links passed (xcrun stubbed).')
         missing_ble_helper = fixture(tmp, 'missing-ble-helper', NEW, NEW, icons=True, ble_helper=False)
         missing_icon = fixture(tmp, 'missing-icon', NEW, NEW, icons=True, missing_icon=True)
         wrong_preferences_icon = fixture(tmp, 'wrong-preferences-icon', NEW, NEW, icons=True,
@@ -182,7 +214,7 @@ def main():
         check = str(ROOT / 'scripts/check-package.sh')
         assert run(check, str(new), env=reject_arm64).returncode != 0
         assert run(check, '--legacy', str(old), env=reject_arm64).returncode == 0
-        print('Package ID, dual-architecture and documentation fixture checks passed (lipo stubbed).')
+        print('Package ID, dual-architecture and documentation fixture checks passed (xcrun stubbed).')
         for version in ('0.1.0', '0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5'):
             historical = fixture(tmp, f'historical-{version}', NEW, NEW, version=version,
                                  preferences=False, preferences_dependency=False)
@@ -208,7 +240,7 @@ def main():
         for args in [('-i', str(old_all)), ('-i', str(new_all))]:
             result = run(*dpkg, *args)
             assert result.returncode == 0, (args, result.stdout, result.stderr)
-        assert (install_root / 'var/jb/Library/MobileSubstrate/DynamicLibraries/AirQuick.dylib').read_text() == 'new-all'
+        assert (install_root / 'var/jb/Library/MobileSubstrate/DynamicLibraries/AirQuick.dylib').read_text().splitlines()[0] == 'new-all'
         status = (admin / 'status').read_text()
         assert f'Package: {NEW}\nStatus: install ok installed' in status, status
         assert f'Package: {OLD}\nStatus: install ok installed' not in status, status

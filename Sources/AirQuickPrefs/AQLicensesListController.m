@@ -4,8 +4,7 @@
 #import "AQRootListController.h"
 #import <Preferences/PSSpecifier.h>
 
-// Used when the directory derived from the bundle location has no license files.
-static NSString *const AQLicenseFallbackDirectory = @"/var/jb/usr/share/doc/com.yyyywaiwai.airquick";
+#import "../AQPackagePath.h"
 
 @implementation AQLicensesListController
 
@@ -25,7 +24,7 @@ static NSString *const AQLicenseFallbackDirectory = @"/var/jb/usr/share/doc/com.
     NSString *bundlePath = [NSBundle bundleForClass:self.class].bundlePath;
     NSArray<AQLicenseFile *> *files = AQLicenseFilesInDirectory(AQLicenseDirectoryForBundlePath(bundlePath));
     if (files.count == 0) {
-        files = AQLicenseFilesInDirectory(AQLicenseFallbackDirectory);
+        files = AQLicenseFilesInDirectory(AQPackagePath(@"/usr/share/doc/com.yyyywaiwai.airquick"));
     }
 
     NSMutableArray *specifiers = [NSMutableArray array];

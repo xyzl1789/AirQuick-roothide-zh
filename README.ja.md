@@ -2,7 +2,7 @@
 
 [English](README.md) | 日本語
 
-AirQuick は、rootless 脱獄環境の iOS で、純正の AirDrop 画面から Android 端末と Quick Share で送受信できるようにする tweak です。Apple 端末との通常の AirDrop と併用できます。`sharingd` と `AirDrop` に読み込まれ、共有画面に新しいボタンや切替画面は追加しません。
+AirQuick は、rootless または RootHide で脱獄した iOS で、純正の AirDrop 画面から Android 端末と Quick Share で送受信できるようにする tweak です。Apple 端末との通常の AirDrop と併用できます。`sharingd` と `AirDrop` に読み込まれ、共有画面に新しいボタンや切替画面は追加しません。
 
 通信、保存先、純正 UI の状態、端末の安定性には未解決の点があります。導入前にデータをバックアップし、削除手順を確認してください。
 
@@ -214,11 +214,11 @@ ON の間は 11 分を超えても「すべての人」が保たれることと�
 
 ## 動作条件
 
-- rootless 脱獄環境。パッケージのアーキテクチャは `iphoneos-arm64` です。
+- rootless または RootHide の脱獄環境。`sharingd` と `AirDrop` の両方に tweak を読み込める必要があります。
 - iOS 15.0 以降、arm64 / arm64e。
 - 依存パッケージ: `mobilesubstrate`（Substrate 互換のフック実装）、`preferenceloader`、`ldid`。
 
-実機での確認済み構成は iPhone 12 mini（iOS 17.0）と iPhone 6s（iOS 15.8.8）です。iOS 16 / 18 / 26 / 27 の端末での送受信は未検証です。
+RootHide 版は実機未検証です。rootless 版で実機確認済みの構成は iPhone 12 mini（iOS 17.0）と iPhone 6s（iOS 15.8.8）です。iOS 16 / 18 / 26 / 27 の端末での送受信は未検証です。
 
 ## インストール
 
@@ -227,7 +227,10 @@ Sileo か Zebra にリポジトリ `https://repo.yyyywaiwai.com/` を追加し�
 - 端末で [repo.yyyywaiwai.com](https://repo.yyyywaiwai.com/) を開き、「Sileo に追加」をタップします。Zebra を使う場合は、右の ▼ から「Zebra に追加」を選びます。
 - または、Sileo か Zebra の「ソース」タブで「+」をタップし、`https://repo.yyyywaiwai.com/` を入力します。
 
-[Releases](https://github.com/yyyywaiwai/AirQuickTweak/releases) から `com.yyyywaiwai.airquick_<version>_iphoneos-arm64.deb` を取得し、Sileo / Zebra / Filza または `dpkg -i` でインストールすることもできます。
+[Releases](https://github.com/yyyywaiwai/AirQuickTweak/releases) から手動でインストールする場合は、端末の CPU ではなく、脱獄環境の `dpkg --print-architecture` に合わせて DEB を選んでください。
+
+- rootless: `com.yyyywaiwai.airquick_<version>_iphoneos-arm64.deb`
+- RootHide: `com.yyyywaiwai.airquick_<version>_iphoneos-arm64e.deb`
 
 インストール・更新時には `sharingd` と `AirDrop` を終了して新版を読み込みます。respring や再起動は不要です。**進行中の共有は中断するため、転送していない状態で導入してください。**
 
@@ -249,7 +252,7 @@ iOS 15 のみ、インストール時に AirDrop 拡張の Bluetooth 権限レ�
 
 - 「10分間の制限を解除」（Disable 10min restrictions、既定は OFF）: ON の間、AirDrop の「すべての人」は 10 分後に自動解除されません。このスイッチだけでは「すべての人」には変更されず、「受信しない」「連絡先のみ」への手動の切り替えはそのまま反映します。OFF に戻すと、元の選択時刻を基準に純正の期限監視を再開します。**ON の間は、手動で公開範囲を変えるまで近くの端末から発見され続けます。**
 - 「Quick Share のデバイス名」（Quick Share device name）: Quick Share で使う名前を設定します。純正 AirDrop とシステムの端末名は変更しません。制御文字を除く UTF-8 で 100 バイトまでです。空欄または無効な名前の場合はシステムの端末名を使います。変更は転送がないときに反映されます。
-- 「ライセンス」: 設定ページの一番下にあります。AirQuick の AGPLv3 本文と、サードパーティの通知・ライセンス本文を読めます。内容は、パッケージが `/var/jb/usr/share/doc/com.yyyywaiwai.airquick/` にインストールするライセンスファイルから読み込みます。
+- 「ライセンス」: 設定ページの一番下にあります。AirQuick の AGPLv3 本文と、サードパーティの通知・ライセンス本文を読めます。内容は、パッケージが `<jbroot>/usr/share/doc/com.yyyywaiwai.airquick/` にインストールするライセンスファイルから読み込みます。
 
 ## 制限
 
@@ -286,6 +289,12 @@ cd AirQuickTweak
 
 スクリプトは固定した Nearby ソースの準備・検証、core framework と tweak のビルド、`.deb` の内容検査を行います。`gmake` があればそれを使い、`AQ_MAKE` で明示的に指定することもできます。パッケージのパスは `.theos/last_package` に記録されます。
 
+既定は rootless です。RootHide 版は [RootHide 版 Theos](https://github.com/roothide/theos) をサブモジュールごと用意し、次のようにビルドします。`AQ_REUSE_CORE=1` は入力とハッシュを検証した Core のみ再利用します。
+
+```sh
+THEOS="$HOME/roothide-theos" THEOS_PACKAGE_SCHEME=roothide AQ_REUSE_CORE=1 ./scripts/build-package.sh
+```
+
 USB 経由の SSH で導入する場合（`iproxy` は別ターミナルで起動します）:
 
 ```sh
@@ -311,4 +320,4 @@ iproxy --source 127.0.0.1 --udid <UDID> 2222:22
 
 AirQuickTweak の独自部分には [GNU Affero General Public License v3.0（AGPL-3.0-only）](LICENSE) が適用されます。第三者のコードや素材には、それぞれのライセンスが適用されます。
 
-[THIRD_PARTY_NOTICES.md](https://github.com/yyyywaiwai/AirQuickCore/blob/main/THIRD_PARTY_NOTICES.md) を参照してください。バイナリパッケージには `/var/jb/usr/share/doc/com.yyyywaiwai.airquick/` にライセンス本文を同梱しています。同じファイルは端末の「設定」→「AirQuick」→「ライセンス」でも読めます。Quick Share と AirDrop はそれぞれの所有者の商標であり、このプロジェクトは Google および Apple とは無関係です。
+[THIRD_PARTY_NOTICES.md](https://github.com/yyyywaiwai/AirQuickCore/blob/main/THIRD_PARTY_NOTICES.md) を参照してください。バイナリパッケージには `<jbroot>/usr/share/doc/com.yyyywaiwai.airquick/` にライセンス本文を同梱しています。同じファイルは端末の「設定」→「AirQuick」→「ライセンス」でも読めます。Quick Share と AirDrop はそれぞれの所有者の商標であり、このプロジェクトは Google および Apple とは無関係です。
