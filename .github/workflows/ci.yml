@@ -19,7 +19,6 @@ jobs:
     timeout-minutes: 120
     env:
       THEOS: ${{ github.workspace }}/.build/ci/theos
-      AQ_NEARBY_SOURCE: ${{ runner.temp }}/airquick-nearby
       AQ_CORE_ARCHIVE: .build/ci/AirQuickCore-source.zip
       AQ_CORE_SOURCE_DIR: .build/ci/core-zh-hans
       AQ_CORE_DERIVED_DATA: ${{ github.workspace }}/.build/ci/core-derived
@@ -32,6 +31,7 @@ jobs:
 
       - name: Prepare macOS build tools
         run: |
+          printf 'AQ_NEARBY_SOURCE=%s/airquick-nearby\n' "${RUNNER_TEMP:?}" >> "${GITHUB_ENV:?}"
           if ! brew install xcodegen make xz ldid; then
             echo "::error title=Build tools::Homebrew could not install xcodegen, make, xz and ldid"
             exit 1
