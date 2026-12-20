@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+env:
+  AQ_CI_VERSION_BASE: 1.0.0
+  AQ_CI_DIAG_VERSION_BASE: 0.2.5
+
 concurrency:
   group: compile-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -32,8 +36,8 @@ jobs:
       - name: Prepare macOS build tools
         run: |
           printf 'AQ_NEARBY_SOURCE=%s/airquick-nearby\n' "${RUNNER_TEMP:?}" >> "${GITHUB_ENV:?}"
-          if ! brew install xcodegen make xz ldid; then
-            echo "::error title=Build tools::Homebrew could not install xcodegen, make, xz and ldid"
+          if ! brew install xcodegen make xz ldid dpkg; then
+            echo "::error title=Build tools::Homebrew could not install xcodegen, make, xz, ldid and dpkg"
             exit 1
           fi
           xcodebuild -version
@@ -67,6 +71,17 @@ jobs:
             echo "::error title=RootHide Theos submodules::Could not populate submodules at the pinned revision"
             exit 1
           fi
+
+      - name: Stamp CI version into control files
+        run: |
+          version="${AQ_CI_VERSION_BASE}-${{ github.run_number }}"
+          diag_version="${AQ_CI_DIAG_VERSION_BASE}-${{ github.run_number }}"
+          sed -i.bak "s/^Version: .*/Version: $version/" control
+          sed -i.bak "s/^Version: .*/Version: $diag_version/" diagnostics/control
+          rm -f control.bak diagnostics/control.bak
+          echo "AQ_CI_VERSION=$version" >> "$GITHUB_ENV"
+          echo "AQ_CI_DIAG_VERSION=$diag_version" >> "$GITHUB_ENV"
+          echo "主包版本：$version；诊断包版本：$diag_version"
 
       - name: Fetch and verify fixed AirQuickCore source
         run: |
@@ -110,49 +125,69 @@ jobs:
             exit 1
           fi
 
-      - name: Compile main products for rootless
+      - name: Build rootless release package
         run: |
           log="$RUNNER_TEMP/airquick-main-rootless.log"
-          if ! THEOS_PACKAGE_SCHEME=rootless gmake -j2 all FINALPACKAGE=1 > "$log" 2>&1; then
+          if ! THEOS_PACKAGE_SCHEME=rootless gmake package FINALPACKAGE=1 > "$log" 2>&1; then
             tail -200 "$log"
-            python3 scripts/annotate-compile-log.py "$log" "Compile log details"
-            echo "::error title=Rootless compile::Theos could not compile all main rootless products"
+            python3 scripts/annotate-compile-log.py "$log" "Rootless package log"
+            echo "::error title=Rootless package::Theos could not build the rootless package"
             exit 1
           fi
           tail -80 "$log"
+          mkdir -p "$GITHUB_WORKSPACE/.build/ci/dist/main-rootless"
+          shopt -s nullglob
+          debs=(packages/*.deb)
+          [[ ${#debs[@]} -ge 1 ]] || { echo "::error title=Rootless package::No .deb was produced"; exit 1; }
+          mv "${debs[@]}" "$GITHUB_WORKSPACE/.build/ci/dist/main-rootless/"
 
-      - name: Compile main products for roothide
+      - name: Build roothide release package
         run: |
           log="$RUNNER_TEMP/airquick-main-roothide.log"
-          if ! THEOS="$GITHUB_WORKSPACE/.build/ci/roothide-theos" THEOS_PACKAGE_SCHEME=roothide gmake -j2 all FINALPACKAGE=1 > "$log" 2>&1; then
+          if ! THEOS="$GITHUB_WORKSPACE/.build/ci/roothide-theos" THEOS_PACKAGE_SCHEME=roothide gmake package FINALPACKAGE=1 > "$log" 2>&1; then
             tail -200 "$log"
-            python3 scripts/annotate-compile-log.py "$log" "Compile log details"
-            echo "::error title=RootHide compile::Theos could not compile all main roothide products"
+            python3 scripts/annotate-compile-log.py "$log" "RootHide package log"
+            echo "::error title=RootHide package::Theos could not build the roothide package"
             exit 1
           fi
           tail -80 "$log"
+          mkdir -p "$GITHUB_WORKSPACE/.build/ci/dist/main-roothide"
+          shopt -s nullglob
+          debs=(packages/*.deb)
+          [[ ${#debs[@]} -ge 1 ]] || { echo "::error title=RootHide package::No .deb was produced"; exit 1; }
+          mv "${debs[@]}" "$GITHUB_WORKSPACE/.build/ci/dist/main-roothide/"
 
-      - name: Compile diagnostics products for rootless
+      - name: Build diagnostics rootless release package
         run: |
           log="$RUNNER_TEMP/airquick-diagnostics-rootless.log"
-          if ! gmake -C diagnostics -j2 all FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless _THEOS_LOCAL_DATA_DIR="$GITHUB_WORKSPACE/.build/ci/diagnostics-rootless" > "$log" 2>&1; then
+          if ! gmake -C diagnostics package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless _THEOS_LOCAL_DATA_DIR="$GITHUB_WORKSPACE/.build/ci/diagnostics-rootless" > "$log" 2>&1; then
             tail -200 "$log"
-            python3 scripts/annotate-compile-log.py "$log" "Compile log details"
-            echo "::error title=Diagnostics rootless compile::Theos could not compile all diagnostics rootless products"
+            python3 scripts/annotate-compile-log.py "$log" "Diagnostics rootless package log"
+            echo "::error title=Diagnostics rootless package::Theos could not build the diagnostics rootless package"
             exit 1
           fi
           tail -80 "$log"
+          mkdir -p "$GITHUB_WORKSPACE/.build/ci/dist/diagnostics-rootless"
+          shopt -s nullglob
+          debs=(diagnostics/packages/*.deb)
+          [[ ${#debs[@]} -ge 1 ]] || { echo "::error title=Diagnostics rootless package::No .deb was produced"; exit 1; }
+          mv "${debs[@]}" "$GITHUB_WORKSPACE/.build/ci/dist/diagnostics-rootless/"
 
-      - name: Compile diagnostics products for roothide
+      - name: Build diagnostics roothide release package
         run: |
           log="$RUNNER_TEMP/airquick-diagnostics-roothide.log"
-          if ! THEOS="$GITHUB_WORKSPACE/.build/ci/roothide-theos" gmake -C diagnostics -j2 all FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide _THEOS_LOCAL_DATA_DIR="$GITHUB_WORKSPACE/.build/ci/diagnostics-roothide" > "$log" 2>&1; then
+          if ! THEOS="$GITHUB_WORKSPACE/.build/ci/roothide-theos" gmake -C diagnostics package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide _THEOS_LOCAL_DATA_DIR="$GITHUB_WORKSPACE/.build/ci/diagnostics-roothide" > "$log" 2>&1; then
             tail -200 "$log"
-            python3 scripts/annotate-compile-log.py "$log" "Compile log details"
-            echo "::error title=Diagnostics roothide compile::Theos could not compile all diagnostics roothide products"
+            python3 scripts/annotate-compile-log.py "$log" "Diagnostics roothide package log"
+            echo "::error title=Diagnostics roothide package::Theos could not build the diagnostics roothide package"
             exit 1
           fi
           tail -80 "$log"
+          mkdir -p "$GITHUB_WORKSPACE/.build/ci/dist/diagnostics-roothide"
+          shopt -s nullglob
+          debs=(diagnostics/packages/*.deb)
+          [[ ${#debs[@]} -ge 1 ]] || { echo "::error title=Diagnostics roothide package::No .deb was produced"; exit 1; }
+          mv "${debs[@]}" "$GITHUB_WORKSPACE/.build/ci/dist/diagnostics-roothide/"
 
       - name: Run packaging-safe fixtures
         run: |
@@ -169,14 +204,30 @@ jobs:
             exit 1
           fi
 
-      - name: Confirm no Debian package was produced
-        if: always()
+      - name: Verify packaged artifacts
         run: |
-          if find . -type f -name '*.deb' -print -quit | grep -q .; then
-            echo "::error title=Compile-only boundary::A .deb was unexpectedly created"
+          shopt -s nullglob globstar
+          packages=("$GITHUB_WORKSPACE"/.build/ci/dist/*/*.deb)
+          if [[ ${#packages[@]} -ne 4 ]]; then
+            echo "::error title=Deb count::Expected 4 deb packages, found ${#packages[@]}"
+            find "$GITHUB_WORKSPACE/.build/ci/dist" -type f -print || true
             exit 1
           fi
-          echo "Compile-only job produced no Debian package."
+          for deb in "${packages[@]}"; do
+            if [[ ! -s "$deb" ]]; then
+              echo "::error title=Empty package::$deb is empty"
+              exit 1
+            fi
+            echo "package: ${deb##*/}"
+          done
+
+      - name: Upload Debian packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: airquick-debs
+          path: ${{ github.workspace }}/.build/ci/dist/*/*.deb
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Upload compiler logs
         if: always()
@@ -188,3 +239,65 @@ jobs:
             ${{ github.workspace }}/.build/ci/core-derived/airquick-xcodebuild.log
           if-no-files-found: warn
           retention-days: 14
+
+  release:
+    needs: compile
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: airquick-debs
+          path: dist
+
+      - name: Verify release packages
+        run: |
+          shopt -s nullglob globstar
+          files=(dist/**/*.deb)
+          if [[ ${#files[@]} -ne 4 ]]; then
+            echo "::error title=Release packages::Expected 4 .deb files, found ${#files[@]}"
+            find dist -type f -print || true
+            exit 1
+          fi
+          for file in "${files[@]}"; do
+            if [[ ! -s "$file" ]]; then
+              echo "::error title=Empty package::$file is empty"
+              exit 1
+            fi
+            sha256sum "$file"
+          done
+
+      - name: Publish GitHub Release
+        run: |
+          shopt -s nullglob globstar
+          files=(dist/**/*.deb)
+          version="${AQ_CI_VERSION_BASE}-${{ github.run_number }}"
+          diag_version="${AQ_CI_DIAG_VERSION_BASE}-${{ github.run_number }}"
+          tag="v${version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error title=Release exists::Release $tag already exists; refusing to overwrite"
+            exit 1
+          fi
+          cat > release-notes.md <<EOF
+          AirQuick 自动构建（CI）
+
+          - 主包版本：${version}；诊断包版本：${diag_version}
+          - 来源：本仓库提交 ${{ github.sha }} 在 GitHub Actions 的 macOS runner 上自动构建；不是本机环境构建，未附 dSYM。
+          - 状态：实验性构建，尚未在真机上验证。安装前请自行备份，并确认知道如何卸载。
+          - rootless（iphoneos-arm64）：适用于 rootless 越狱。
+          - RootHide（iphoneos-arm64e）：适用于 RootHide 越狱。
+          - 附件包含主包与诊断包（AirQuick Diagnostics）的 rootless、RootHide 两种构建，共 4 个 deb。
+          - 安装或更新后不会自动结束系统进程；需要 respring 或等待相关进程自然重启后新版本才会载入。
+          - 许可证：基于上游 AirQuickTweak，AGPL-3.0-only，保留原作者署名与许可证原文。本仓库是实验性分支，不是上游官方发布。
+          EOF
+          gh release create "$tag" "${files[@]}" \
+            --title "AirQuick ${version}（CI 构建，未实机验证）" \
+            --notes-file release-notes.md \
+            --target "${{ github.sha }}"
+          echo "已发布 Release：$tag"
