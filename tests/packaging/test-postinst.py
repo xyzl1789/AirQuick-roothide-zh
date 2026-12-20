@@ -34,9 +34,11 @@ def main():
             path.write_text(MOCK)
             path.chmod(0o755)
         postinst = fixture / 'postinst'
-        postinst.write_text((ROOT / 'layout/DEBIAN/postinst').read_text().replace('@PREFIX@', str(jailbreak)).replace('@ROOTFS@', ''))
+        postinst.write_text((ROOT / 'layout/DEBIAN/postinst').read_text().replace('@PREFIX@', str(jailbreak)).replace('@ROOTFS@', '').replace('@ARCH@', 'iphoneos-arm64'))
         prerm = fixture / 'prerm'
         prerm.write_text((ROOT / 'layout/DEBIAN/prerm').read_text().replace('@PREFIX@', str(jailbreak)).replace('@ROOTFS@', ''))
+        postinst_roothide = fixture / 'postinst-roothide'
+        postinst_roothide.write_text((ROOT / 'layout/DEBIAN/postinst').read_text().replace('@PREFIX@', str(jailbreak)).replace('@ROOTFS@', '').replace('@ARCH@', 'iphoneos-arm64e'))
         log = fixture / 'calls.jsonl'
         env = {**os.environ, 'PATH': f'{fixture / "bin"}{os.pathsep}{os.environ["PATH"]}',
                'POSTINST_TEST_LOG': str(log)}
@@ -74,6 +76,22 @@ def main():
             result, calls = run(postinst, ['configure'], failures=failures)
             assert result.returncode == code, result.stderr
             assert calls == expected[:last], calls
+        roothide_expected = [
+            ['jbctl', 'trustcache', 'add', str(jailbreak / 'usr/libexec/AirQuickWiFiHelper')],
+            ['uname', '-r'],
+            ['jbctl', 'trustcache', 'add', str(jailbreak / 'usr/libexec/AirQuickBLEPermission')],
+            ['AirQuickBLEPermission', 'grant'],
+            ['launchctl', 'bootout', 'system/com.yyyywaiwai.airquick.wifi-helper'],
+            ['launchctl', 'bootstrap', 'system',
+             str(jailbreak / 'Library/LaunchDaemons/com.yyyywaiwai.airquick.wifi-helper.plist')],
+        ]
+        result, calls = run(postinst_roothide, ['configure'])
+        assert result.returncode == 0, result.stderr
+        assert calls == roothide_expected, calls
+        result, calls = run(postinst_roothide, ['configure'], release='22.0.0')
+        assert result.returncode == 0 and calls == roothide_expected[:2] + roothide_expected[4:]
+        result, calls = run(postinst_roothide, ['configure'], failures={'jbctl': 7})
+        assert result.returncode == 7 and calls == roothide_expected[:1], (result.stderr, calls)
         for arguments in ([], ['abort-upgrade', '0.1.9'], ['abort-remove']):
             result, calls = run(postinst, arguments)
             assert result.returncode == 0 and not calls, (result.stderr, calls)

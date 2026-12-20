@@ -4,13 +4,24 @@ if [ "${1:-}" = configure ]; then
     helper="@PREFIX@/usr/libexec/AirQuickWiFiHelper"
     jbctl="@PREFIX@/basebin/jbctl"
     ldid="@PREFIX@/usr/bin/ldid"
+    scheme="@ARCH@"
+    add_trustcache() {
+        macho="$1"
+        if [ "$scheme" = "iphoneos-arm64e" ]; then
+            # roothide jbctl takes the Mach-O path and computes its CDHash.
+            "$jbctl" trustcache add "$macho"
+        else
+            # rootless jbctl takes the CDHash text from ldid -h.
+            hash=$("$ldid" -h "$macho" | sed -n 's/^CDHash=//p')
+            [ -n "$hash" ] || exit 1
+            for value in $hash; do
+                [ ${#value} = 40 ] || exit 1
+                "$jbctl" trustcache add "$value"
+            done
+        fi
+    }
     if [ -x "$jbctl" ] && [ -x "$ldid" ]; then
-        hash=$("$ldid" -h "$helper" | sed -n 's/^CDHash=//p')
-        [ -n "$hash" ] || exit 1
-        for value in $hash; do
-            [ ${#value} = 40 ] || exit 1
-            "$jbctl" trustcache add "$value"
-        done
+        add_trustcache "$helper"
     fi
     # Keep the existing iOS 15 BLE permission grant, but never terminate tccd
     # or any system process. The permission database change is left to TCC to observe.
@@ -18,12 +29,7 @@ if [ "${1:-}" = configure ]; then
         21.*)
             ble_helper="@PREFIX@/usr/libexec/AirQuickBLEPermission"
             [ -x "$ble_helper" ] && [ -x "$jbctl" ] && [ -x "$ldid" ] || exit 1
-            hash=$("$ldid" -h "$ble_helper" | sed -n 's/^CDHash=//p')
-            [ -n "$hash" ] || exit 1
-            for value in $hash; do
-                [ ${#value} = 40 ] || exit 1
-                "$jbctl" trustcache add "$value"
-            done
+            add_trustcache "$ble_helper"
             "$ble_helper" grant >/dev/null
             ;;
     esac
