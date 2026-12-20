@@ -118,6 +118,14 @@ jobs:
             exit 1
           fi
 
+      - name: Record Core framework receipt
+        run: |
+          key=$(./scripts/core-build-key.sh)
+          products="$AQ_CORE_DERIVED_DATA/Build/Products/Release-iphoneos"
+          mkdir -p "$AQ_CORE_DERIVED_DATA"
+          (cd "$products" && shasum -a 256 AirQuickCore.framework/AirQuickCore AirQuickCore.framework/Info.plist AirQuickCore.framework/zh-Hans.lproj/AirQuickCore.strings) > "$AQ_CORE_DERIVED_DATA/airquick-framework-$key.sha256"
+          echo "已写入 Core 收据：airquick-framework-$key.sha256"
+
       - name: Compile Swift progress helpers
         run: |
           if ! ./scripts/build-modern-progress.sh; then
