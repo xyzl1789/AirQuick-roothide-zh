@@ -156,14 +156,14 @@ jobs:
 
       - name: Run packaging-safe fixtures
         run: |
-          if ! python3 tests/packaging/test-postinst.py; then
-            echo "::error title=Maintenance script fixture::Mocked install/uninstall lifecycle checks failed"
+          log="$RUNNER_TEMP/packaging-fixtures.log"
+          if ! { python3 tests/packaging/test-postinst.py; python3 tests/packaging/test-icons.py; } >"$log" 2>&1; then
+            cat "$log"
+            python3 scripts/annotate-compile-log.py "$log" "Fixture failure"
+            echo "::error title=Packaging fixtures::A packaging-safe fixture script failed"
             exit 1
           fi
-          if ! python3 tests/packaging/test-icons.py; then
-            echo "::error title=Icon fixture::Package and preference icon checks failed"
-            exit 1
-          fi
+          cat "$log"
           if ! git diff --check; then
             echo "::error title=Whitespace check::The worktree contains whitespace errors"
             exit 1
