@@ -115,6 +115,7 @@ jobs:
           log="$RUNNER_TEMP/airquick-main-rootless.log"
           if ! THEOS_PACKAGE_SCHEME=rootless gmake -j2 all FINALPACKAGE=1 > "$log" 2>&1; then
             tail -200 "$log"
+            python3 scripts/annotate-compile-log.py "$log" "Compile log details"
             echo "::error title=Rootless compile::Theos could not compile all main rootless products"
             exit 1
           fi
@@ -125,6 +126,7 @@ jobs:
           log="$RUNNER_TEMP/airquick-main-roothide.log"
           if ! THEOS="$GITHUB_WORKSPACE/.build/ci/roothide-theos" THEOS_PACKAGE_SCHEME=roothide gmake -j2 all FINALPACKAGE=1 > "$log" 2>&1; then
             tail -200 "$log"
+            python3 scripts/annotate-compile-log.py "$log" "Compile log details"
             echo "::error title=RootHide compile::Theos could not compile all main roothide products"
             exit 1
           fi
@@ -135,6 +137,7 @@ jobs:
           log="$RUNNER_TEMP/airquick-diagnostics-rootless.log"
           if ! gmake -C diagnostics -j2 all FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless _THEOS_LOCAL_DATA_DIR="$GITHUB_WORKSPACE/.build/ci/diagnostics-rootless" > "$log" 2>&1; then
             tail -200 "$log"
+            python3 scripts/annotate-compile-log.py "$log" "Compile log details"
             echo "::error title=Diagnostics rootless compile::Theos could not compile all diagnostics rootless products"
             exit 1
           fi
@@ -145,6 +148,7 @@ jobs:
           log="$RUNNER_TEMP/airquick-diagnostics-roothide.log"
           if ! THEOS="$GITHUB_WORKSPACE/.build/ci/roothide-theos" gmake -C diagnostics -j2 all FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide _THEOS_LOCAL_DATA_DIR="$GITHUB_WORKSPACE/.build/ci/diagnostics-roothide" > "$log" 2>&1; then
             tail -200 "$log"
+            python3 scripts/annotate-compile-log.py "$log" "Compile log details"
             echo "::error title=Diagnostics roothide compile::Theos could not compile all diagnostics roothide products"
             exit 1
           fi
