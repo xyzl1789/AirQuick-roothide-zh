@@ -290,7 +290,7 @@ jobs:
 
   release:
     needs: compile
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'xyzl1789/AirQuick-roothide-zh'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -343,6 +343,7 @@ jobs:
           - 附件包含主包与诊断包（AirQuick Diagnostics）的 rootless、RootHide 两种构建，共 4 个 deb。
           - 安装或更新后不会自动结束系统进程；需要 respring 或等待相关进程自然重启后新版本才会载入。
           - 许可证：基于上游 AirQuickTweak，AGPL-3.0-only，保留原作者署名与许可证原文。本仓库是实验性分支，不是上游官方发布。
+          - 修改者署名：本分支由 xyzl1789 维护（上游原作者 yyyywaiwai）。
           EOF
           gh release create "$tag" "${files[@]}" \
             --title "AirQuick ${version}（CI 构建，未实机验证）" \
