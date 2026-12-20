@@ -3,7 +3,7 @@
 CGImageRef AQCreateDeviceIcon(void) {
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     if (!colorSpace) return NULL;
-    CGContextRef context = CGBitmapContextCreate(NULL, 180, 180, 8, 0, colorSpace, kCGImageAlphaPremultipliedLast);
+    CGContextRef context = CGBitmapContextCreate(NULL, 180, 180, 8, 0, colorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
     CGColorSpaceRelease(colorSpace);
     if (!context) return NULL;
     CGContextScaleCTM(context, 3, 3);
