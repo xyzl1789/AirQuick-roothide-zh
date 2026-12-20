@@ -126,10 +126,50 @@ jobs:
           (cd "$products" && shasum -a 256 AirQuickCore.framework/AirQuickCore AirQuickCore.framework/Info.plist AirQuickCore.framework/zh-Hans.lproj/AirQuickCore.strings) > "$AQ_CORE_DERIVED_DATA/airquick-framework-$key.sha256"
           echo "已写入 Core 收据：airquick-framework-$key.sha256"
 
+      - name: Fetch pinned NearDrop license
+        run: |
+          dest="$AQ_CORE_SOURCE_DIR/vendor/NearDrop"
+          mkdir -p "$dest"
+          url="https://raw.githubusercontent.com/grishka/NearDrop/add655c6c5a40b9ba03c0329b598f2817185f5a9/UNLICENSE"
+          if ! curl --fail --location --retry 3 --max-time 60 --output "$dest/UNLICENSE" "$url"; then
+            echo "::error title=NearDrop license::Could not fetch the pinned NearDrop UNLICENSE"
+            exit 1
+          fi
+          if ! grep -Fq "This is free and unencumbered software released into the public domain." "$dest/UNLICENSE"; then
+            echo "::error title=NearDrop license::Unexpected UNLICENSE content"
+            exit 1
+          fi
+
       - name: Compile Swift progress helpers
         run: |
           if ! ./scripts/build-modern-progress.sh; then
             echo "::error title=Swift helper compile::The iOS 18/27 helper compile or link failed"
+            exit 1
+          fi
+
+      - name: Verify packaging license inputs
+        run: |
+          missing=0
+          for file in \
+            "$AQ_CORE_SOURCE_DIR/vendor/NearDrop/UNLICENSE" \
+            "$AQ_CORE_SOURCE_DIR/licenses/GPL-3.0-only.txt" \
+            "$AQ_CORE_SOURCE_DIR/THIRD_PARTY_NOTICES.md" \
+            "$AQ_SOURCE_PACKAGES_DIR/checkouts/swift-protobuf/LICENSE.txt" \
+            "$AQ_SOURCE_PACKAGES_DIR/checkouts/SwiftECC/LICENSE" \
+            "$AQ_SOURCE_PACKAGES_DIR/checkouts/BigInt/LICENSE" \
+            "$AQ_SOURCE_PACKAGES_DIR/checkouts/ASN1/LICENSE"; do
+            if [[ ! -f "$file" ]]; then
+              echo "::error title=License input::Missing $file"
+              missing=1
+            fi
+          done
+          if ! compgen -G "$AQ_CORE_SOURCE_DIR/vendor/google-nearby/licenses/*" >/dev/null; then
+            echo "::error title=License input::Missing Google Nearby license files"
+            missing=1
+          fi
+          if [[ $missing -ne 0 ]]; then
+            echo "checkouts 目录内容："
+            ls -1 "$AQ_SOURCE_PACKAGES_DIR/checkouts" 2>/dev/null || true
             exit 1
           fi
 
