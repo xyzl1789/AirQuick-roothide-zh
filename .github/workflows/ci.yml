@@ -254,7 +254,7 @@ jobs:
 
       - name: Verify packaged artifacts
         run: |
-          shopt -s nullglob globstar
+          shopt -s nullglob
           packages=("$GITHUB_WORKSPACE"/.build/ci/dist/*/*.deb)
           if [[ ${#packages[@]} -ne 4 ]]; then
             echo "::error title=Deb count::Expected 4 deb packages, found ${#packages[@]}"
@@ -306,8 +306,8 @@ jobs:
 
       - name: Verify release packages
         run: |
-          shopt -s nullglob globstar
-          files=(dist/**/*.deb)
+          files=()
+          while IFS= read -r file; do files+=("$file"); done < <(find dist -type f -name '*.deb' | sort)
           if [[ ${#files[@]} -ne 4 ]]; then
             echo "::error title=Release packages::Expected 4 .deb files, found ${#files[@]}"
             find dist -type f -print || true
@@ -323,8 +323,8 @@ jobs:
 
       - name: Publish GitHub Release
         run: |
-          shopt -s nullglob globstar
-          files=(dist/**/*.deb)
+          files=()
+          while IFS= read -r file; do files+=("$file"); done < <(find dist -type f -name '*.deb' | sort)
           version="${AQ_CI_VERSION_BASE}-${{ github.run_number }}"
           diag_version="${AQ_CI_DIAG_VERSION_BASE}-${{ github.run_number }}"
           tag="v${version}"
