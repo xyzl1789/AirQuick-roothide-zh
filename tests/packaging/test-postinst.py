@@ -14,6 +14,8 @@ with open(os.environ['POSTINST_TEST_LOG'], 'a') as log:
     log.write(json.dumps([tool, *sys.argv[1:]]) + '\\n')
 if tool == 'ldid':
     print('CDHash=' + 'a' * 40)
+if tool == 'jbroot':
+    print(os.environ['POSTINST_TEST_JBROOT'] + sys.argv[1])
 if tool == 'uname':
     print(os.environ['POSTINST_TEST_UNAME'])
 if tool == 'AirQuickBLEPermission':
@@ -26,7 +28,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='airquick-postinst-') as directory:
         fixture = Path(directory)
         jailbreak = fixture / 'jb'
-        tools = [jailbreak / 'usr/bin/ldid', jailbreak / 'basebin/jbctl',
+        tools = [jailbreak / 'usr/bin/ldid', jailbreak / 'usr/bin/jbroot', jailbreak / 'basebin/jbctl',
                  jailbreak / 'usr/libexec/AirQuickBLEPermission',
                  fixture / 'bin/launchctl', fixture / 'bin/uname']
         for path in tools:
@@ -41,7 +43,7 @@ def main():
         postinst_roothide.write_text((ROOT / 'layout/DEBIAN/postinst').read_text().replace('@PREFIX@', str(jailbreak)).replace('@ROOTFS@', '').replace('@ARCH@', 'iphoneos-arm64e'))
         log = fixture / 'calls.jsonl'
         env = {**os.environ, 'PATH': f'{fixture / "bin"}{os.pathsep}{os.environ["PATH"]}',
-               'POSTINST_TEST_LOG': str(log)}
+               'POSTINST_TEST_LOG': str(log), 'POSTINST_TEST_JBROOT': '/real'}
 
         def run(script, arguments, release='21.6.0', ble_result='granted', failures=None):
             log.write_text('')
@@ -77,9 +79,11 @@ def main():
             assert result.returncode == code, result.stderr
             assert calls == expected[:last], calls
         roothide_expected = [
-            ['jbctl', 'trustcache', 'add', str(jailbreak / 'usr/libexec/AirQuickWiFiHelper')],
+            ['jbroot', str(jailbreak / 'usr/libexec/AirQuickWiFiHelper')],
+            ['jbctl', 'trustcache', 'add', '/real' + str(jailbreak / 'usr/libexec/AirQuickWiFiHelper')],
             ['uname', '-r'],
-            ['jbctl', 'trustcache', 'add', str(jailbreak / 'usr/libexec/AirQuickBLEPermission')],
+            ['jbroot', str(jailbreak / 'usr/libexec/AirQuickBLEPermission')],
+            ['jbctl', 'trustcache', 'add', '/real' + str(jailbreak / 'usr/libexec/AirQuickBLEPermission')],
             ['AirQuickBLEPermission', 'grant'],
             ['launchctl', 'bootout', 'system/com.yyyywaiwai.airquick.wifi-helper'],
             ['launchctl', 'bootstrap', 'system',
@@ -89,9 +93,9 @@ def main():
         assert result.returncode == 0, result.stderr
         assert calls == roothide_expected, calls
         result, calls = run(postinst_roothide, ['configure'], release='22.0.0')
-        assert result.returncode == 0 and calls == roothide_expected[:2] + roothide_expected[4:]
+        assert result.returncode == 0 and calls == roothide_expected[:3] + roothide_expected[6:]
         result, calls = run(postinst_roothide, ['configure'], failures={'jbctl': 7})
-        assert result.returncode == 7 and calls == roothide_expected[:1], (result.stderr, calls)
+        assert result.returncode == 7 and calls == roothide_expected[:2], (result.stderr, calls)
         for arguments in ([], ['abort-upgrade', '0.1.9'], ['abort-remove']):
             result, calls = run(postinst, arguments)
             assert result.returncode == 0 and not calls, (result.stderr, calls)

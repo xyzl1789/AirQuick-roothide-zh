@@ -4,12 +4,14 @@ if [ "${1:-}" = configure ]; then
     helper="@PREFIX@/usr/libexec/AirQuickWiFiHelper"
     jbctl="@PREFIX@/basebin/jbctl"
     ldid="@PREFIX@/usr/bin/ldid"
+    jbroot_tool="@PREFIX@/usr/bin/jbroot"
     scheme="@ARCH@"
     add_trustcache() {
         macho="$1"
         if [ "$scheme" = "iphoneos-arm64e" ]; then
-            # roothide jbctl takes the Mach-O path and computes its CDHash.
-            "$jbctl" trustcache add "$macho"
+            # roothide jbctl checks the real kernel path of the Mach-O.
+            real_macho=$("$jbroot_tool" "$macho")
+            "$jbctl" trustcache add "$real_macho"
         else
             # rootless jbctl takes the CDHash text from ldid -h.
             hash=$("$ldid" -h "$macho" | sed -n 's/^CDHash=//p')
