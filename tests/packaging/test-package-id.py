@@ -166,6 +166,8 @@ fi
         disabled_preferences_pop_on_return = fixture(tmp, 'disabled-preferences-pop-on-return', NEW, NEW, icons=True,
                                                     preferences_pop_on_return=False)
         old = fixture(tmp, 'old', OLD, OLD, sdk=False)
+        old_arm64e = fixture(tmp, 'old-arm64e', OLD, OLD, sdk=False,
+                             architecture='iphoneos-arm64e', roothide=True)
         mismatched = fixture(tmp, 'mismatched', NEW, OLD)
         old_mismatched = fixture(tmp, 'old-mismatched', OLD, NEW)
         missing = fixture(tmp, 'missing-sdk', NEW, NEW, sdk=False)
@@ -215,7 +217,7 @@ fi
         reject_arm64 = {**env, 'AQ_FIXTURE_REJECT_ARCH': 'arm64'}
         check = str(ROOT / 'scripts/check-package.sh')
         assert run(check, str(new), env=reject_arm64).returncode != 0
-        assert run(check, '--legacy', str(old), env=reject_arm64).returncode == 0
+        assert run(check, '--legacy', str(old_arm64e), env=reject_arm64).returncode == 0
         print('Package ID, dual-architecture and documentation fixture checks passed (xcrun stubbed).')
         for version in ('0.1.0', '0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5'):
             historical = fixture(tmp, f'historical-{version}', NEW, NEW, version=version,
