@@ -62,7 +62,7 @@ def main():
     assert info['CFBundleExecutable'] == 'AirQuickPrefs'
     assert info['CFBundleIdentifier'] == 'com.yyyywaiwai.airquick.prefs'
     assert info['NSPrincipalClass'] == 'AQRootListController'
-    assert info['CFBundleDevelopmentRegion'] == 'en'
+    assert info['CFBundleDevelopmentRegion'] == 'zh-Hans'
 
     with ROOT_PLIST.open('rb') as source:
         preferences = plistlib.load(source)
