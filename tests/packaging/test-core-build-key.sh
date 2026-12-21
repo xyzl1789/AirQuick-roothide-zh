@@ -22,7 +22,7 @@ echo core > "$product/AirQuickCore.framework/AirQuickCore"
 echo plist > "$product/AirQuickCore.framework/Info.plist"
 mkdir -p "$product/AirQuickCore.framework/zh-Hans.lproj"
 cp "$repo/localization/AirQuickCore-zh-Hans.strings" "$product/AirQuickCore.framework/zh-Hans.lproj/AirQuickCore.strings"
-receipt() { (cd "$product" && shasum -a 256 AirQuickCore.framework/{AirQuickCore,Info.plist}); }
+receipt() { (cd "$product" && shasum -a 256 AirQuickCore.framework/{AirQuickCore,Info.plist,zh-Hans.lproj/AirQuickCore.strings}); }
 verify() { AQ_CORE_SOURCE_DIR=AirQuickCore "${AQ_MAKE:-$(command -v gmake || command -v make)}" verify-core-framework AQ_CORE_DERIVED_DATA="$tmp"; }
 reject() { if verify > /dev/null 2>&1; then echo "Accepted $1" >&2; exit 1; fi; }
 
