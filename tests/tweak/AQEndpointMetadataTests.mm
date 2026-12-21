@@ -3,7 +3,7 @@
 #import <ImageIO/ImageIO.h>
 #import <objc/runtime.h>
 #include <assert.h>
-#import "../../Sources/AirQuickTweak/AQDeviceIcon.mm"
+#import "../../Sources/AirQuickTweak/AQDeviceIcon.m"
 #import "../../Sources/AirQuickTweak/AQModernDiscovery.h"
 
 static BOOL failIcon, unavailable;

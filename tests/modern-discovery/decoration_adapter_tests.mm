@@ -1,5 +1,5 @@
 #define AQ_DECORATION_FIXTURE_MOCK 1
-#import "../../Sources/AirQuickTweak/AQModernDecoration.mm"
+#import "../../Sources/AirQuickTweak/AQModernDecoration.m"
 #import <assert.h>
 
 @interface AQTestController : NSObject

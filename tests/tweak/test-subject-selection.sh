@@ -7,5 +7,6 @@ clang++ -I .build/tests -I Sources/AirQuickTweak -std=c++17 -fobjc-arc -fblocks 
 # Swift top-level fixture must be named main.swift.
 d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
 cp tests/tweak/SubjectSelectionABI.swift "$d/main.swift"
-swiftc AirQuickCore/Sources/AirQuickCore/AQUUIDSubject.swift "$d/main.swift" .build/tests/subject-selection.o -framework Foundation -framework Combine -Xlinker -lc++ -o .build/tests/subject-selection
+core_source=${AQ_CORE_SOURCE_DIR:-AirQuickCore}
+swiftc "$core_source/Sources/AirQuickCore/AQUUIDSubject.swift" "$d/main.swift" .build/tests/subject-selection.o -framework Foundation -framework Combine -Xlinker -lc++ -o .build/tests/subject-selection
 .build/tests/subject-selection

@@ -1,5 +1,5 @@
 #define AQ_MODERN_PROVIDER_TEST 1
-#import "../../Sources/AirQuickTweak/AQModernProviderFiles.mm"
+#import "../../Sources/AirQuickTweak/AQModernProviderFiles.m"
 
 @interface UISUIActivityExtensionItemData : NSObject
 @property (nonatomic, strong) id extensionItems;

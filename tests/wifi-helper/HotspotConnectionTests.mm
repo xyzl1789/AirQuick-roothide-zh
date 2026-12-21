@@ -1,4 +1,4 @@
-#import "../../Sources/AirQuickTweak/AQHotspotConnection.mm"
+#import "../../Sources/AirQuickTweak/AQHotspotConnection.m"
 #include <cassert>
 #include <fcntl.h>
 

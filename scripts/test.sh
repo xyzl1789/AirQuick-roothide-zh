@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .build/tests
 THEOS=${THEOS:-$HOME/theos}
-[[ -d AirQuickCore/Sources/AirQuickCore ]] || { echo 'AirQuickCore submodule is missing; run: git submodule update --init --recursive' >&2; exit 1; }
+core_source=${AQ_CORE_SOURCE_DIR:-AirQuickCore}
+[[ -d $core_source/Sources/AirQuickCore ]] || { echo 'AirQuickCore source is missing; set AQ_CORE_SOURCE_DIR or initialize the submodule' >&2; exit 1; }
 if grep -nER 'MSHook(MessageEx|Function)[[:space:]]*\(|method_(setImplementation|exchangeImplementations)[[:space:]]*\(|objc_msgSend|__attribute__.*constructor' Sources/AirQuickTweak diagnostics --include='*.m' --include='*.mm' --include='*.x' --include='*.xm'; then
   echo 'Use Logos hooks and Objective-C messaging in tweak sources' >&2
   exit 1
@@ -46,6 +47,6 @@ clang++ -std=c++17 -fobjc-arc -fblocks -I "$THEOS/vendor/include" -F "$THEOS/ven
 .build/tests/modern-integration
 clang++ -std=c++17 -fobjc-arc -fblocks -framework Foundation \
   -c tests/tweak/AQModernProviderFilesTests.mm -o .build/tests/modern-provider.o
-xcrun swiftc AirQuickCore/Sources/AirQuickCore/AQFolderTransfer.swift .build/tests/modern-provider.o \
+xcrun swiftc "$core_source/Sources/AirQuickCore/AQFolderTransfer.swift" .build/tests/modern-provider.o \
   -parse-as-library -Xlinker -lc++ -o .build/tests/modern-provider
 .build/tests/modern-provider

@@ -2,7 +2,7 @@
 
 > 本仓库基于 [yyyywaiwai/AirQuickTweak](https://github.com/yyyywaiwai/AirQuickTweak)，保留原作者署名、提交历史及 AGPL-3.0-only 许可证。2026-12-20 的修改包括简体中文界面与 Core 提示、rootless/roothide 运行路径适配、安全维护脚本和独立诊断包双目标配置。
 >
-> **当前为实验性源码，尚未通过本分支的完整编译或实机验证，不是稳定发行版。** Actions 仅执行编译检查，不制作、上传或发布 `.deb`，也不创建 GitHub Release。下文上游设备验证记录不代表本分支已经验证；本分支尚未提供安装包。
+本仓库已发布 GitHub Actions 云端构建的实验版安装包，可在[本仓库 Releases](https://github.com/xyzl1789/AirQuick-roothide-zh/releases)获取。Release 附 rootless 与 RootHide 的主包和诊断包；构建成功不代表已完成实机互传验证。安装前请确认越狱类型与架构匹配，安装后等待相关系统进程自然重启或按需 respring。
 
 简体中文 | [日本語](README.ja.md)
 
@@ -25,7 +25,7 @@ AirQuick 是一款适用于 rootless 或 RootHide 越狱设备的 tweak。它把
 
 AirQuick 不添加独立应用或页面。附近支持 Quick Share 的 Android 设备会像 AirDrop 设备一样出现在系统界面中；选择 Android 设备后，AirQuick 在同一界面背后使用 Quick Share 协议传输。反向接收时，只有隔空投送接收范围为“所有人”期间，iPhone 才会对 Quick Share 可见；收到的请求会显示在系统隔空投送确认提示中。与 Apple 设备之间的传输仍由 AirDrop 原样处理。
 
-以下说明依据源代码。只有[兼容性](#兼容性)中列出的配置有实机验证记录。
+以下说明依据源码与上游已有设备记录；上游的实机记录不代表本实验分支已经验证。
 
 ### 组件所在位置
 
@@ -156,16 +156,11 @@ iPhone 12 mini（iOS 17.0）的记录中，Mac 与 Android 设备同时出现在
 - iOS 15.0 或更高版本，arm64 或 arm64e。
 - 软件包依赖 `mobilesubstrate`（Substrate 兼容 hook 库）、`preferenceloader` 和 `ldid`。
 
-RootHide 版尚无实机验证。已验证的 rootless 设备为 iPhone 12 mini（iOS 17.0）与 iPhone 6s（iOS 15.8.8）。iOS 16、18、26 和 27 设备上的发送与接收尚未验证。
+RootHide 版在上游记录中尚无实机验证。本分支的rootless和RootHide包也都尚未完成实机互传验证。上游记录的 rootless 设备为 iPhone 12 mini（iOS 17.0）与 iPhone 6s（iOS 15.8.8）；iOS 16、18、26 和 27 设备上的发送与接收尚未验证。
 
 ## 安装
 
-可将 `https://repo.yyyywaiwai.com/` 添加到 Sileo 或 Zebra，再从软件包源安装；后续更新由软件包管理器提供。
-
-- 在设备上打开 [repo.yyyywaiwai.com](https://repo.yyyywaiwai.com/)，点按“添加到 Sileo”。使用 Zebra 时，点按旁边的下拉菜单并选择“添加到 Zebra”。
-- 也可在 Sileo 或 Zebra 的“软件源”页面点按“+”，输入 `https://repo.yyyywaiwai.com/`。
-
-从 [Releases](https://github.com/yyyywaiwai/AirQuickTweak/releases) 手动安装时，应根据设备上 `dpkg --print-architecture` 的输出选择 DEB，而不是按 CPU 型号选择：
+该实验分支目前通过 GitHub Release 提供手动安装包；暂未提供独立软件源。请从[本仓库 Releases](https://github.com/xyzl1789/AirQuick-roothide-zh/releases)下载，并按设备的 `dpkg --print-architecture` 输出选择 DEB：
 
 - rootless：`com.yyyywaiwai.airquick_<version>_iphoneos-arm64.deb`
 - RootHide：`com.yyyywaiwai.airquick_<version>_iphoneos-arm64e.deb`

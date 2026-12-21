@@ -237,13 +237,19 @@ jobs:
           [[ ${#debs[@]} -ge 1 ]] || { echo "::error title=Diagnostics roothide package::No .deb was produced"; exit 1; }
           mv "${debs[@]}" "$GITHUB_WORKSPACE/.build/ci/dist/diagnostics-roothide/"
 
-      - name: Run packaging-safe fixtures
+      - name: Run packaging fixtures
         run: |
           log="$RUNNER_TEMP/packaging-fixtures.log"
-          if ! { python3 tests/packaging/test-postinst.py; python3 tests/packaging/test-icons.py; } >"$log" 2>&1; then
+          if ! python3 tests/packaging/test-postinst.py >"$log" 2>&1; then
             cat "$log"
-            python3 scripts/annotate-compile-log.py "$log" "Fixture failure"
-            echo "::error title=Packaging fixtures::A packaging-safe fixture script failed"
+            python3 scripts/annotate-compile-log.py "$log" "postinst fixture failure"
+            echo "::error title=postinst fixture::The postinst fixture failed"
+            exit 1
+          fi
+          if ! python3 tests/packaging/test-icons.py >>"$log" 2>&1; then
+            cat "$log"
+            python3 scripts/annotate-compile-log.py "$log" "icon fixture failure"
+            echo "::error title=icon fixture::The icon fixture failed"
             exit 1
           fi
           cat "$log"
@@ -251,6 +257,37 @@ jobs:
             echo "::error title=Whitespace check::The worktree contains whitespace errors"
             exit 1
           fi
+
+      - name: Run functional regression suite
+        run: |
+          log="$RUNNER_TEMP/functional-tests.log"
+          if ! THEOS="$THEOS" AQ_CORE_SOURCE_DIR="$AQ_CORE_SOURCE_DIR" ./scripts/test.sh >"$log" 2>&1; then
+            tail -200 "$log"
+            python3 scripts/annotate-compile-log.py "$log" "Functional regression suite"
+            echo "::error title=Functional tests::The test suite failed"
+            exit 1
+          fi
+          tail -200 "$log"
+
+      - name: Verify main package contents
+        run: |
+          shopt -s nullglob
+          for target in rootless roothide; do
+            expected=iphoneos-arm64
+            [[ "$target" == roothide ]] && expected=iphoneos-arm64e
+            debs=("$GITHUB_WORKSPACE/.build/ci/dist/main-$target/"*.deb)
+            [[ ${#debs[@]} -eq 1 ]] || { echo "::error title=Main package count::$target expected one package"; exit 1; }
+            actual=$(dpkg-deb -f "${debs[0]}" Architecture)
+            package=$(dpkg-deb -f "${debs[0]}" Package)
+            [[ "$actual" == "$expected" && "$package" == com.yyyywaiwai.airquick ]] || { echo "::error title=Main package metadata::$target expected main package with $expected, found $package/$actual"; exit 1; }
+            ./scripts/check-package.sh "${debs[0]}"
+
+            diagnostics=("$GITHUB_WORKSPACE/.build/ci/dist/diagnostics-$target/"*.deb)
+            [[ ${#diagnostics[@]} -eq 1 ]] || { echo "::error title=Diagnostics package count::$target expected one package"; exit 1; }
+            actual=$(dpkg-deb -f "${diagnostics[0]}" Architecture)
+            package=$(dpkg-deb -f "${diagnostics[0]}" Package)
+            [[ "$actual" == "$expected" && "$package" == com.yyyywaiwai.airquick.diagnostics ]] || { echo "::error title=Diagnostics package metadata::$target expected diagnostics package with $expected, found $package/$actual"; exit 1; }
+          done
 
       - name: Verify packaged artifacts
         run: |

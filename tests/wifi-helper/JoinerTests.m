@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#include <errno.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -10,6 +11,8 @@ static NSArray *saved;
 static BOOL secured;
 static int scans, additions, removals, disassociations;
 static int misses, scanErrors, fullScanMisses, cancelPeer = -1;
+static int associateStartFailures;
+static BOOL disconnectOnAdd;
 static BOOL fullScanOnly, deferScan;
 static NSMutableArray *scanParameters;
 static void (*pendingScan)(CFTypeRef, CFArrayRef, int, const void *);
@@ -32,12 +35,15 @@ static int Scan(CFTypeRef device, CFDictionaryRef parameters, void (*callback)(C
     if (misses) misses--;
     callback(device, (__bridge CFArrayRef)(empty ? @[] : @[target]), 0, context); return 0;
 }
-static int Associate(CFTypeRef, CFTypeRef network, void *, CFDictionaryRef) { current = (__bridge id)network; return 0; }
+static int Associate(CFTypeRef, CFTypeRef network, void *, CFDictionaryRef) {
+    if (associateStartFailures) { associateStartFailures--; return EIO; }
+    current = (__bridge id)network; return 0;
+}
 static void Cancel(CFTypeRef) {}
 static int Disassociate(CFTypeRef) { disassociations++; current = nil; return 0; }
 static Boolean IsWPA(CFTypeRef) { return secured; }
 static void Password(CFTypeRef, CFStringRef) {}
-static void Add(CFTypeRef, CFTypeRef) { additions++; }
+static void Add(CFTypeRef, CFTypeRef) { additions++; if (disconnectOnAdd) current = nil; }
 static void Remove(CFTypeRef, CFTypeRef) { removals++; }
 static CFArrayRef Networks(CFTypeRef) { return (CFArrayRef)CFBridgingRetain(saved); }
 static void *AQSymbol(void *, const char *symbol) {
@@ -82,6 +88,11 @@ int main(void) { @autoreleasepool {
     NSCAssert([joiner join:request lease:lease[0]], @"already on target");
     [joiner restore]; NSCAssert(current == target && additions == 2 && removals == 2, @"preexisting active network untouched");
     current = original;
+    NSCAssert([joiner join:request lease:lease[0]], @"temporary network joined before manual network change");
+    id manuallySelected = @{ @"ssid": @"manual-network" };
+    current = manuallySelected;
+    [joiner restore]; NSCAssert(current == manuallySelected, @"restore does not override a network selected by the user");
+    current = original;
     NSDictionary *hinted = @{@"ssid": @"peer", @"password": @"fixture-key", @"frequency": @5180};
     scanParameters = [NSMutableArray new]; misses = 1;
     NSCAssert([joiner join:hinted lease:lease[0]] && scanParameters.count == 2, @"AP startup miss retries same AP");
@@ -108,6 +119,13 @@ int main(void) { @autoreleasepool {
     NSCAssert(!socketpair(AF_UNIX, SOCK_STREAM, 0, lease), @"independent next lease");
     NSCAssert([joiner join:hinted lease:lease[0]], @"late prior callback leaves next join usable");
     [joiner restore];
+    current = original; disconnectOnAdd = YES; associateStartFailures = 1;
+    int additionsBeforeFailedJoin = additions, removalsBeforeFailedJoin = removals;
+    NSCAssert(![joiner join:request lease:lease[0]] && current == nil, @"failed association leaves Wi-Fi disconnected");
+    [joiner restore];
+    NSCAssert(current == original && additions == additionsBeforeFailedJoin + 1 && removals == removalsBeforeFailedJoin + 1,
+              @"failed association reconnects the original network and removes only the temporary configuration");
+    disconnectOnAdd = NO;
     deferScan = YES;
     NSTimer *wake = [NSTimer scheduledTimerWithTimeInterval:60 repeats:NO block:^(NSTimer *timer) {}];
     NSDate *started = NSDate.date;

@@ -122,14 +122,21 @@ static void AQAssociateDone(CFTypeRef device, CFTypeRef network, CFDictionaryRef
     if (!_device) return;
     _cancel(_device);
     if (_added) {
-        if (_previous && [self isOn:_temporary]) {
+        CFTypeRef current = _current(_device);
+        BOOL disconnected = current == NULL;
+        BOOL onTemporary = current && _temporary && AQSSID(current) && AQSSID(_temporary) && CFEqual(AQSSID(current), AQSSID(_temporary));
+        if (current) CFRelease(current);
+        // Restore only if AirQuick still owns the temporary connection or the
+        // failed association left Wi-Fi disconnected. Do not override a network
+        // the user selected while this lease was active.
+        if (_previous && (onTemporary || disconnected)) {
             _associate(_device, _previous, AQAssociateDone, NULL);
             NSDate *end = [NSDate dateWithTimeIntervalSinceNow:15];
             while (![self isOn:_previous] && end.timeIntervalSinceNow > 0)
                 CFRunLoopRunInMode(kCFRunLoopDefaultMode, .1, false);
         }
-        if (!_previous && [self isOn:_temporary]) _disassociate(_device);
-        NSLog(@"AirQuickWiFi: prior network restored=%d", _previous ? [self isOn:_previous] : 1);
+        if (!_previous && onTemporary) _disassociate(_device);
+        NSLog(@"AirQuickWiFi: prior network restored=%d", _previous ? [self isOn:_previous] : !onTemporary);
         _setPassword(_temporary, CFSTR("")); _remove(_manager, _temporary);
     }
     if (_previous) CFRelease(_previous); if (_temporary) CFRelease(_temporary);

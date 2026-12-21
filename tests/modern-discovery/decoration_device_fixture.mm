@@ -1,5 +1,5 @@
 // Standalone process only. Never calls the framework picker/decorate implementation.
-#import "../../Sources/AirQuickTweak/AQModernDecoration.mm"
+#import "../../Sources/AirQuickTweak/AQModernDecoration.m"
 #import <stdio.h>
 
 typedef uint32_t AQGetTagFn(const void *, const void *);
