@@ -7,6 +7,7 @@ core_source=${AQ_CORE_SOURCE_DIR:-"$repo/AirQuickCore"}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
+export AQ_CORE_SOURCE_DIR=AirQuickCore
 product="Build/Products/Release-iphoneos"
 mkdir -p "$product/AirQuickCore.framework" scripts localization AirQuickCore
 cp -R "$core_source/." AirQuickCore/
