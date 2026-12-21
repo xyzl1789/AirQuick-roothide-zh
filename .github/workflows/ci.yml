@@ -63,7 +63,7 @@ jobs:
             echo "::error title=RootHide Theos checkout::Could not fetch RootHide Theos"
             exit 1
           fi
-          if ! git -C .build/ci/roothide-theos checkout 09a05c56b0d47aa2f1b2a9b56273fbaf6d9353c2; then
+          if ! git -C .build/ci/roothide-theos checkout 1d4b7190cead5f9ae7130724b8d435f449af506f; then
             echo "::error title=RootHide Theos revision::Could not select the pinned RootHide Theos revision"
             exit 1
           fi
