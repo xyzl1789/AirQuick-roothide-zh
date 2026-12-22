@@ -137,7 +137,10 @@ if [ "$1" = otool ]; then
     tail -n +2 "$5"
     exit
 fi
-[ "$1" = lipo ] && [ "$2" = -verify_arch ] && [ "$3" != "${AQ_FIXTURE_REJECT_ARCH:-}" ] && { [ "$3" = arm64e ] || [ "$3" = arm64 ]; } && [ -f "$4" ]
+if [ "$1" = lipo ] && [ "$3" = -verify_arch ]; then
+    [ "$4" != "${AQ_FIXTURE_REJECT_ARCH:-}" ] && { [ "$4" = arm64e ] || [ "$4" = arm64 ]; } && [ -f "$2" ]
+    exit
+fi
 ''')
         xcrun.chmod(0o755)
         env = {**os.environ, 'PATH': f'{bin_dir}{os.pathsep}{os.environ["PATH"]}'}

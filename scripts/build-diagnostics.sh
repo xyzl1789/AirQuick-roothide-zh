@@ -40,7 +40,7 @@ app="$payload/Applications/AirQuickDiagnosticsApp.app"
 for binary in "$dylib" "$logger" "$app/AirQuickDiagnosticsApp"; do
   actual=$(xcrun lipo -archs "$binary")
   for arch in "${archs[@]}"; do
-    xcrun lipo -verify_arch "$arch" "$binary"
+    xcrun lipo "$binary" -verify_arch "$arch"
     xcrun vtool -arch "$arch" -show-build "$binary" | grep -Eq 'minos[[:space:]]+15\.0'
   done
   [[ $THEOS_PACKAGE_SCHEME != roothide || $actual == arm64e ]]

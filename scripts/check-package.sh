@@ -192,7 +192,7 @@ for file in "${dual_arch_binaries[@]}"; do
   archs=(arm64e)
   [[ $architecture == iphoneos-arm64e ]] || archs+=(arm64)
   for arch in "${archs[@]}"; do
-    xcrun lipo -verify_arch "$arch" "$plist" || { echo "Missing $arch: $file" >&2; exit 1; }
+    xcrun lipo "$plist" -verify_arch "$arch" || { echo "Missing $arch: $file" >&2; exit 1; }
     if [[ $legacy == 0 && ( $file == "$tweak.dylib" || $file == "$core" ) ]]; then
       links=$(xcrun otool -arch "$arch" -L "$plist" | awk '{print $1}')
       grep -Fxq "$loader/$core" <<< "$links" || { echo "Wrong Core link: $file ($arch)" >&2; exit 1; }
@@ -207,6 +207,6 @@ if [[ $package_id == com.yyyywaiwai.airquick ]] && dpkg --compare-versions "$ver
   read_entry "$file"
   helper_arch=arm64
   if [[ $architecture == iphoneos-arm64e ]]; then helper_arch=arm64e; fi
-  xcrun lipo -verify_arch "$helper_arch" "$plist" || { echo "Missing $helper_arch: $file" >&2; exit 1; }
+  xcrun lipo "$plist" -verify_arch "$helper_arch" || { echo "Missing $helper_arch: $file" >&2; exit 1; }
 fi
 printf '%s\n' "$contents"
