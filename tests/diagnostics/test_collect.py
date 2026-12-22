@@ -173,7 +173,10 @@ class CollectorTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('collector', SCRIPT)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        source = (ROOT / 'AirQuickCore/Sources/AirQuickCore/AQNearbyBridge.swift').read_text()
+        core_source = Path(os.environ.get('AQ_CORE_SOURCE_DIR', 'AirQuickCore'))
+        if not core_source.is_absolute():
+            core_source = ROOT / core_source
+        source = (core_source / 'Sources/AirQuickCore/AQNearbyBridge.swift').read_text()
         function = re.search(r'(?s)func AQSafeIncomingError.*?\n}\n', source).group()
         self.assertEqual(module.INCOMING_REASONS, set(re.findall(r'return "([A-Za-z0-9_]+)"', function)))
         objc = (ROOT / 'diagnostics/Filter.m').read_text()
