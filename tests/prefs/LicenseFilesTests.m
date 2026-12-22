@@ -99,9 +99,9 @@ int main(int argc, char **argv) {
         // X-LICENSE -> X, X-UNLICENSE -> X, X-NOTICE -> X (NOTICE), X-source.txt -> X (source), otherwise the file name.
         NSArray<NSString *> *expectedTitles = @[
             @"THIRD_PARTY_NOTICES.md", @"Abseil", @"ASN1", @"BigInt", @"BoringSSL",
-            @"GoogleNearby", @"GoogleProtobuf", @"AirQuick (AGPL-3.0-only)", @"MurmurHash3 (source)", @"NearDrop",
+            @"GoogleNearby", @"GoogleProtobuf", @"AirQuick（AGPL-3.0-only）", @"MurmurHash3（源代码）", @"NearDrop",
             @"NlohmannJson", @"Oversized", @"SwiftECC", @"SwiftProtobuf",
-            @"UKEY2", @"UKEY2 (NOTICE)", @"UTF8Range",
+            @"UKEY2", @"UKEY2（声明）", @"UTF8Range",
         ];
         NSArray<AQLicenseFile *> *files = AQLicenseFilesInDirectory(directory);
         NSArray<NSString *> *names = [files valueForKey:@"fileName"];
