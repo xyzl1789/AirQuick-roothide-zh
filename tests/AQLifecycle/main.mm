@@ -69,7 +69,7 @@ int main() { @autoreleasepool {
 
     timeoutDisabled = YES; // Model the startup hold before any preference snapshot has completed.
     AQPollMode(); awaitRead();
-    pump(0.65);
+    pump(2.1);
     assert(!timeoutDisabled && !AQModeActive && AQReadInFlight && starts == 0 && stops == 0);
     finishRead(@"Everyone"); assert(!timeoutDisabled && !AQModeActive && starts == 0);
     calls = 0;
@@ -84,7 +84,7 @@ int main() { @autoreleasepool {
     AQPollMode(); awaitRead();
     for (int i = 0; i < 5; i++) AQPollMode();
     assert(calls == 2 && AQReadInFlight);
-    pump(0.65);
+    pump(2.1);
     assert(stops == 1 && !AQModeActive && AQReadInFlight);
     assert(!timeoutDisabled);
     for (int i = 0; i < 5; i++) AQPollMode();
@@ -111,7 +111,7 @@ int main() { @autoreleasepool {
     AQPollMode(); awaitRead();
     nextMode = @"Everyone"; dispatch_semaphore_signal(releaseRead);
     assert(dispatch_semaphore_wait(returned, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC)) == 0);
-    usleep(650000); // Simulate the main queue being unable to process the completed read in time.
+    usleep(2100000); // Simulate the main queue being unable to process the completed read in time.
     for (int i = 0; i < 100 && AQReadInFlight; i++) pump(0.005);
     assert(!AQReadInFlight && starts == 3 && !AQModeActive);
 
@@ -121,7 +121,7 @@ int main() { @autoreleasepool {
     usleep(300000);
     for (int i = 0; i < 100 && AQReadInFlight; i++) pump(0.005);
     assert(!AQReadInFlight && starts == 4 && AQModeActive);
-    pump(0.3);
+    pump(2.1);
     assert(stops == 4 && !AQModeActive);
 
     nextDisableTimeout = YES;

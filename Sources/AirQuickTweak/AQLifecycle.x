@@ -11,7 +11,7 @@ static BOOL AQReadInFlight;
 static uint64_t AQReadGeneration;
 static uint64_t AQModeExpiresAt;
 #ifdef AQ_LIFECYCLE_TEST
-static const uint64_t AQModeTimeout = NSEC_PER_SEC / 2;
+static const uint64_t AQModeTimeout = 2 * NSEC_PER_SEC;
 #else
 static const uint64_t AQModeTimeout = 4 * NSEC_PER_SEC;
 #endif
