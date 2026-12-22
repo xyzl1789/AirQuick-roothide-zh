@@ -113,7 +113,7 @@ def main():
             else:
                 assert value != key, (language, key)
     control = (ROOT / 'control').read_text().splitlines()
-    assert 'Icon: file:///var/jb/Library/PreferenceLoader/Preferences/AirQuick@3x.png' in control
+    assert 'Icon: file://@PREFIX@/Library/PreferenceLoader/Preferences/AirQuick@3x.png' in control
     depends = next(line for line in control if line.startswith('Depends: '))
     assert 'preferenceloader' in [dependency.strip().split()[0]
                                  for dependency in depends.removeprefix('Depends: ').split(',')]
