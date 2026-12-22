@@ -272,22 +272,37 @@ jobs:
       - name: Verify main package contents
         run: |
           shopt -s nullglob
-          for target in rootless roothide; do
+          log="$RUNNER_TEMP/package-contents.log"
+          verify_target() {
+            local target="$1" expected actual package
+            echo "Checking $target main package"
             expected=iphoneos-arm64
             [[ "$target" == roothide ]] && expected=iphoneos-arm64e
-            debs=("$GITHUB_WORKSPACE/.build/ci/dist/main-$target/"*.deb)
-            [[ ${#debs[@]} -eq 1 ]] || { echo "::error title=Main package count::$target expected one package"; exit 1; }
-            actual=$(dpkg-deb -f "${debs[0]}" Architecture)
-            package=$(dpkg-deb -f "${debs[0]}" Package)
-            [[ "$actual" == "$expected" && "$package" == com.yyyywaiwai.airquick ]] || { echo "::error title=Main package metadata::$target expected main package with $expected, found $package/$actual"; exit 1; }
-            ./scripts/check-package.sh "${debs[0]}"
+            local debs=("$GITHUB_WORKSPACE/.build/ci/dist/main-$target/"*.deb)
+            [[ ${#debs[@]} -eq 1 ]] || { echo "::error title=Main package count::$target expected one package, found ${#debs[@]}"; return 1; }
+            actual=$(dpkg-deb -f "${debs[0]}" Architecture) || return 1
+            package=$(dpkg-deb -f "${debs[0]}" Package) || return 1
+            echo "Main metadata: $package/$actual; expected com.yyyywaiwai.airquick/$expected"
+            [[ "$actual" == "$expected" && "$package" == com.yyyywaiwai.airquick ]] || { echo "::error title=Main package metadata::$target expected main package with $expected, found $package/$actual"; return 1; }
+            ./scripts/check-package.sh "${debs[0]}" || return 1
 
-            diagnostics=("$GITHUB_WORKSPACE/.build/ci/dist/diagnostics-$target/"*.deb)
-            [[ ${#diagnostics[@]} -eq 1 ]] || { echo "::error title=Diagnostics package count::$target expected one package"; exit 1; }
-            actual=$(dpkg-deb -f "${diagnostics[0]}" Architecture)
-            package=$(dpkg-deb -f "${diagnostics[0]}" Package)
-            [[ "$actual" == "$expected" && "$package" == com.yyyywaiwai.airquick.diagnostics ]] || { echo "::error title=Diagnostics package metadata::$target expected diagnostics package with $expected, found $package/$actual"; exit 1; }
+            echo "Checking $target diagnostics package"
+            local diagnostics=("$GITHUB_WORKSPACE/.build/ci/dist/diagnostics-$target/"*.deb)
+            [[ ${#diagnostics[@]} -eq 1 ]] || { echo "::error title=Diagnostics package count::$target expected one package, found ${#diagnostics[@]}"; return 1; }
+            actual=$(dpkg-deb -f "${diagnostics[0]}" Architecture) || return 1
+            package=$(dpkg-deb -f "${diagnostics[0]}" Package) || return 1
+            echo "Diagnostics metadata: $package/$actual; expected com.yyyywaiwai.airquick.diagnostics/$expected"
+            [[ "$actual" == "$expected" && "$package" == com.yyyywaiwai.airquick.diagnostics ]] || { echo "::error title=Diagnostics package metadata::$target expected diagnostics package with $expected, found $package/$actual"; return 1; }
+          }
+          for target in rootless roothide; do
+            if ! verify_target "$target" >>"$log" 2>&1; then
+              cat "$log"
+              python3 scripts/annotate-compile-log.py "$log" "Package contents ($target)"
+              echo "::error title=Package contents::$target package verification failed"
+              exit 1
+            fi
           done
+          cat "$log"
 
       - name: Verify packaged artifacts
         run: |
