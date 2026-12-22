@@ -31,7 +31,7 @@ static void *AQFixtureLookup(void *, const char *name) {
     if (!strcmp(name, "SFNodeGetTypeID")) return (void *)AQFixtureSFNodeGetTypeID;
     return NULL;
 }
-#import "../../Sources/AirQuickTweak/AQDeviceIcon.mm"
+#import "../../Sources/AirQuickTweak/AQDeviceIcon.m"
 
 #define dlsym AQFixtureLookup
 #import "../../Sources/AirQuickTweak/AQNativeNode.mm"
